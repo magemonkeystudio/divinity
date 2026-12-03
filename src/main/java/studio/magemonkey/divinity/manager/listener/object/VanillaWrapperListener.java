@@ -208,6 +208,46 @@ public class VanillaWrapperListener extends IListener<Divinity> {
         });
     }
 
+    /**
+     * Cancels a vanilla sweep attack when {@code disable-vanilla-sweep-attack} is on, before any other plugin's
+     * listener that skips cancelled events sees it. Codex's {@code FinalDamageFallback} is one: if the sweep reached
+     * it uncancelled, it would fire {@code FinalDamageEvent} for a hit that never lands, and consumers such as
+     * Fabled's triggers would act on it.
+     * <p>
+     * It skips the same hits {@link #onVanillaDamage} leaves before reaching its own sweep check (vanilla-only
+     * handling, Fabled's throwaway events, a target that is not living, a {@code RAW} request), so the set of
+     * cancelled sweeps is unchanged. It claims the request and the typed deal as {@code onVanillaDamage} would, so
+     * a cancelled sweep cannot leave them for the next hit on the target. {@code onVanillaDamage} keeps its own
+     * sweep check for a sweep another plugin uncancels.
+     */
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onVanillaSweep(EntityDamageEvent e) {
+        if (!isDisabledSweep(e)) return;
+        if (EngineCfg.VANILLA_ONLY_DAMAGE_HANDLING) return;
+
+        EntityDamageByEntityEvent ede = (EntityDamageByEntityEvent) e;
+        if (plugin.getPluginManager().isPluginEnabled("Fabled")) {
+            FabledHook fabledHook = (FabledHook) this.plugin.getHook(EHook.SKILL_API);
+            if (Objects.requireNonNull(fabledHook).isFakeDamage(ede)) return;
+        }
+        if (!(e.getEntity() instanceof LivingEntity)) return;
+
+        DamageRequest request = DamageContexts.peek(e);
+        if (request != null && request.getWeaponStats() == WeaponStatsMode.RAW) return;
+
+        DamageContexts.claim(e);
+        TypedDeals.claim(e);
+        e.setCancelled(true);
+    }
+
+    /** A vanilla sweep attack by a living entity while {@code disable-vanilla-sweep-attack} is on. */
+    private static boolean isDisabledSweep(EntityDamageEvent e) {
+        return EngineCfg.COMBAT_DISABLE_VANILLA_SWEEP
+                && e.getCause() == DamageCause.ENTITY_SWEEP_ATTACK
+                && e instanceof EntityDamageByEntityEvent
+                && ((EntityDamageByEntityEvent) e).getDamager() instanceof LivingEntity;
+    }
+
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onVanillaDamage(EntityDamageEvent e) {
         if (EngineCfg.VANILLA_ONLY_DAMAGE_HANDLING) return;
@@ -291,6 +331,7 @@ public class VanillaWrapperListener extends IListener<Divinity> {
             }
 
             if (edeDamager instanceof LivingEntity) {
+                // onVanillaSweep cancels these at LOWEST; this only catches one another plugin uncancelled
                 if (cause == DamageCause.ENTITY_SWEEP_ATTACK && EngineCfg.COMBAT_DISABLE_VANILLA_SWEEP) {
                     ede.setCancelled(true);
                     return;
