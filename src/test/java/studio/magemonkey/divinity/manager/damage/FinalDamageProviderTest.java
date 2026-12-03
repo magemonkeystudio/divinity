@@ -40,7 +40,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * Divinity as a provider of Codex's {@link FinalDamageEvent} (Combat 4.3b): {@link FinalDamageEvent#willFire}
  * answers false for every hit Divinity's handler leaves before firing anything, and true for a hit that then fires
  * the event. Each early-exit test also fires the hit, so the predicate and the handler are checked against each
- * other.
+ * other. Codex's {@code FinalDamageFallback} is loaded, so a false answer means Codex fires the event instead;
+ * the recorder sees both, and Divinity's are the {@link DivinityHitEvent.Result} ones.
  */
 class FinalDamageProviderTest extends CombatTestBase {
     private final List<FinalDamageEvent> fired = new ArrayList<>();
@@ -119,18 +120,18 @@ class FinalDamageProviderTest extends CombatTestBase {
     }
 
     // ------------------------------------------------------------------ //
-    // Early exits
+    // Early exits: Divinity steps aside, so Codex's FinalDamageFallback fires the event instead
     // ------------------------------------------------------------------ //
 
     @Test
-    void vanillaOnlyDamageHandling_willNotFire() {
+    void vanillaOnlyDamageHandling_divinityStepsAside_andCodexFires() {
         EngineCfg.VANILLA_ONLY_DAMAGE_HANDLING = true;
         try {
             assertFalse(askThenFire(meleeEvent(attacker, victim, VANILLA_SWORD_DAMAGE)));
         } finally {
             EngineCfg.VANILLA_ONLY_DAMAGE_HANDLING = false;
         }
-        assertEquals(List.of(), fired);
+        assertFiredByCodexOnly();
     }
 
     @Test
@@ -141,11 +142,11 @@ class FinalDamageProviderTest extends CombatTestBase {
         } finally {
             snowball.remove();
         }
-        assertEquals(List.of(), fired);
+        assertEquals(List.of(), fired, "Nobody fires the event for a target that is not living");
     }
 
     @Test
-    void rawRequest_willNotFire() {
+    void rawRequest_divinityStepsAside_andCodexFires() {
         try (DamageScope ignored = DamageContexts.open(victim,
                 DamageRequest.builder().source(attacker).weaponStats(WeaponStatsMode.RAW).build())) {
             EntityDamageByEntityEvent event = meleeEvent(attacker, victim, 7);
@@ -155,40 +156,123 @@ class FinalDamageProviderTest extends CombatTestBase {
             assertFalse(event.isCancelled());
             assertEquals(7D, event.getDamage(), DELTA, "Divinity leaves a RAW hit alone");
         }
-        assertEquals(List.of(), fired);
+        assertFiredByCodexOnly();
+        assertEquals(WeaponStatsMode.RAW, fired.get(0).getWeaponStatsMode());
     }
 
     @Test
-    void fabledFakeDamage_willNotFire() throws Exception {
+    void fabledFakeDamage_divinityStepsAside_andCodexFires() throws Exception {
         EntityDamageByEntityEvent fake = meleeEvent(attacker, victim, VANILLA_SWORD_DAMAGE);
         FabledHook hook = new FakeAwareFabledHook(plugin, fake);
         installFabledHook(hook);
         Plugin fabled = MockBukkit.createMockPlugin("Fabled");
         try {
             assertFalse(askThenFire(fake));
-            assertEquals(List.of(), fired);
+            // Codex does not filter Fabled's throwaway events; its consumers do
+            assertFiredByCodexOnly();
             assertTrue(askThenFire(meleeEvent(attacker, victim, VANILLA_SWORD_DAMAGE)),
                     "A real hit while Fabled is enabled still fires");
             assertEquals(1, fired.size());
+            assertInstanceOf(DivinityHitEvent.Result.class, fired.get(0));
         } finally {
             server.getPluginManager().disablePlugin(fabled);
             removeFabledHook(hook);
         }
     }
 
+    // ------------------------------------------------------------------ //
+    // Vanilla sweep attacks with disable-vanilla-sweep-attack on
+    // ------------------------------------------------------------------ //
+
     @Test
-    void disabledVanillaSweep_willNotFire() {
-        boolean before = EngineCfg.COMBAT_DISABLE_VANILLA_SWEEP;
-        EngineCfg.COMBAT_DISABLE_VANILLA_SWEEP = true;
-        EntityDamageByEntityEvent sweep = new EntityDamageByEntityEvent(attacker, victim,
-                DamageCause.ENTITY_SWEEP_ATTACK, modifiers(1), functions(modifiers(1)));
+    void disabledVanillaSweep_isCancelledBeforeNormal_andNobodyFires() {
+        EntityDamageByEntityEvent sweep = sweep();
+        List<Boolean> seenCancelled = new ArrayList<>();
+        Listener normal = new Listener() {
+            @EventHandler
+            public void on(EntityDamageEvent e) {if (e == sweep) seenCancelled.add(e.isCancelled());}
+        };
+        server.getPluginManager().registerEvents(normal, plugin);
         try {
-            assertFalse(askThenFire(sweep));
+            withSweepDisabled(true, () -> server.getPluginManager().callEvent(sweep));
+        } finally {
+            HandlerList.unregisterAll(normal);
+        }
+        assertEquals(List.of(true), seenCancelled, "Cancelled at LOWEST, before any NORMAL listener");
+        assertTrue(sweep.isCancelled());
+        assertEquals(List.of(), fired, "Neither Divinity nor Codex's fallback fires for a cancelled sweep");
+    }
+
+    @Test
+    void disabledVanillaSweep_uncancelledByAnotherPlugin_willFire_andDivinityCancelsItAgain() {
+        EntityDamageByEntityEvent sweep = sweep();
+        Listener uncancel = new Listener() {
+            @EventHandler
+            public void on(EntityDamageEvent e) {if (e == sweep) e.setCancelled(false);}
+        };
+        server.getPluginManager().registerEvents(uncancel, plugin);
+        try {
+            withSweepDisabled(true, () -> assertTrue(askThenFire(sweep),
+                    "False would make Codex fire the event for a hit Divinity then cancels"));
+        } finally {
+            HandlerList.unregisterAll(uncancel);
+        }
+        assertTrue(sweep.isCancelled());
+        assertEquals(List.of(), fired);
+    }
+
+    @Test
+    void disabledVanillaSweep_claimsTheRequest() {
+        try (DamageScope ignored = DamageContexts.open(victim,
+                DamageRequest.builder().source(attacker).weaponStats(WeaponStatsMode.ADD).build())) {
+            EntityDamageByEntityEvent sweep = sweep();
+            withSweepDisabled(true, () -> server.getPluginManager().callEvent(sweep));
+            assertTrue(sweep.isCancelled());
+            assertFalse(DamageContexts.isAnnounced(victim),
+                    "A cancelled sweep must not leave its request for the next hit on the target");
+        }
+        assertEquals(List.of(), fired);
+    }
+
+    @Test
+    void disabledVanillaSweep_withRawRequest_isLeftAlone() {
+        EntityDamageByEntityEvent sweep = sweep();
+        try (DamageScope ignored = DamageContexts.open(victim,
+                DamageRequest.builder().source(attacker).weaponStats(WeaponStatsMode.RAW).build())) {
+            withSweepDisabled(true, () -> server.getPluginManager().callEvent(sweep));
+        }
+        assertFalse(sweep.isCancelled(), "Divinity has never cancelled a RAW sweep");
+        assertFiredByCodexOnly();
+    }
+
+    @Test
+    void vanillaSweep_withSettingOff_isAnOrdinaryHit() {
+        EntityDamageByEntityEvent sweep = sweep();
+        withSweepDisabled(false, () -> assertTrue(askThenFire(sweep)));
+        assertFalse(sweep.isCancelled());
+        assertEquals(1, fired.size());
+        assertInstanceOf(DivinityHitEvent.Result.class, fired.get(0));
+    }
+
+    private EntityDamageByEntityEvent sweep() {
+        return new EntityDamageByEntityEvent(attacker, victim,
+                DamageCause.ENTITY_SWEEP_ATTACK, modifiers(1), functions(modifiers(1)));
+    }
+
+    private static void withSweepDisabled(boolean disabled, Runnable action) {
+        boolean before = EngineCfg.COMBAT_DISABLE_VANILLA_SWEEP;
+        EngineCfg.COMBAT_DISABLE_VANILLA_SWEEP = disabled;
+        try {
+            action.run();
         } finally {
             EngineCfg.COMBAT_DISABLE_VANILLA_SWEEP = before;
         }
-        assertEquals(List.of(), fired);
-        assertTrue(sweep.isCancelled());
+    }
+
+    /** Exactly one event was fired, and it was Codex's fallback, not Divinity's {@code Result}. */
+    private void assertFiredByCodexOnly() {
+        assertEquals(1, fired.size(), "Codex's fallback fires once when Divinity steps aside");
+        assertFalse(fired.get(0) instanceof DivinityHitEvent.Result, "Divinity must not fire for this hit");
     }
 
     // ------------------------------------------------------------------ //
