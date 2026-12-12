@@ -6,7 +6,6 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import studio.magemonkey.codex.config.api.JYML;
 import studio.magemonkey.codex.util.NumberUT;
-import studio.magemonkey.codex.util.StringUT;
 import studio.magemonkey.codex.util.random.Rnd;
 import studio.magemonkey.divinity.Divinity;
 import studio.magemonkey.divinity.modules.list.itemgenerator.ItemGeneratorManager;
@@ -43,7 +42,8 @@ public class TypedStatGenerator extends AbstractAttributeGenerator {
 
         this.minAmount = cfg.getInt(path + "minimum");
         this.maxAmount = cfg.getInt(path + "maximum");
-        this.loreFormat = StringUT.color(cfg.getStringList(path + "lore-format"));
+        this.loreFormat = loadLoreFormat(cfg, path + "lore-format",
+                attributesAll.stream().map(att -> ((ItemLoreStat<?>) att).getPlaceholder()).collect(Collectors.toList()));
         this.attributes = new HashMap<>();
 
         attributesAll.forEach(att -> {
@@ -59,11 +59,6 @@ public class TypedStatGenerator extends AbstractAttributeGenerator {
                 if (!this.getPlaceholder().equalsIgnoreCase(ItemGeneratorManager.PLACE_GEN_FABLED_ATTR)) {
                     cfg.addMissing(path2 + "round", false);
                 }
-            }
-
-            if (!this.loreFormat.contains(att.getPlaceholder())) {
-                this.loreFormat.add(att.getPlaceholder());
-                cfg.set(path + "lore-format", this.loreFormat);
             }
 
             double chance = cfg.getDouble(path2 + "chance");
@@ -137,16 +132,26 @@ public class TypedStatGenerator extends AbstractAttributeGenerator {
 		System.out.println("Roll Max: " + rollMax);
 		System.out.println("Roll Total: " + roll);*/
 
+        // Create a map with a chances for each stat.
+        // Stats that can never roll (chance 0 or less) are left out, so they do not use up rolls.
+        Map<TypedStat, Double> mapChance = new HashMap<>();
+        stats.forEach((stat, values) -> {
+            if (values.getChance() > 0D) mapChance.put(stat, values.getChance());
+        });
+
+        // Stats with a 100% chance always appear, as far as the maximum allows.
+        List<TypedStat> guaranteed = mapChance.keySet()
+                .stream()
+                .filter(stat -> mapChance.get(stat) >= 100D)
+                .collect(Collectors.toCollection(ArrayList::new));
+        roll = Math.max(roll, Math.min(guaranteed.size(), rollMax));
+
         // If get stats number is 0
         // Remove all stat placeholders
         if (roll <= 0) {
             LoreUT.replacePlaceholder(item, this.placeholder, null);
             return;
         }
-
-        // Create a map with a chances for each stat
-        Map<TypedStat, Double> mapChance = new HashMap<>();
-        stats.forEach((stat, values) -> mapChance.put(stat, values.getChance()));
 
         boolean noStats = true;
         for (int count = 0; count < roll; count++) {
@@ -156,7 +161,11 @@ public class TypedStatGenerator extends AbstractAttributeGenerator {
             // If min. stats are not added yet, DEFINITELY picked one of them from a map by a chance.
             // If min. stats are ADDED, picks random stat and check it chance manually.
             @Nullable TypedStat stat;
-            if (count < rollMin) { // Let's roll only 100% until we have our minimum or all the 100s are used.
+            boolean forced = !guaranteed.isEmpty();
+            if (forced) {
+                // Guaranteed stats first, in random order, so they cannot be crowded out by the others.
+                stat = guaranteed.remove(Rnd.get(guaranteed.size()));
+            } else if (count < rollMin) { // Let's roll only 100% until we have our minimum or all the 100s are used.
                 Map<TypedStat, Double> filtered = mapChance.keySet()
                         .stream()
                         .filter(a -> mapChance.get(a) >= 100D)
@@ -171,10 +180,13 @@ public class TypedStatGenerator extends AbstractAttributeGenerator {
             // If depended stat is not persist in config,
             // then we can't add it because we don't know it values.
             DamageInformation values = stats.get(stat);
-            if (values == null) continue;
+            if (values == null) {
+                mapChance.remove(stat);
+                continue;
+            }
 
             // Minimal stats are added, so we can process chances
-            if (count >= rollMin) {
+            if (!forced && count >= rollMin) {
                 //System.out.println("Check for chance 1");
                 // Check for a chance to apply on item manually.
                 if (Rnd.get(true) >= values.getChance()) { // isMaxUnlimited &&
@@ -208,10 +220,9 @@ public class TypedStatGenerator extends AbstractAttributeGenerator {
                 // (values[2]) * vScale * (1D + vMod[1] / 100D);
 
 
-                double vFin = NumberUT.round(Rnd.getDouble(vMin, vMax));
-                if (values.isRound()) {
-                    vFin = Math.round(vFin);
-                }
+                double vFin = values.isRound()
+                        ? rollInteger(vMin, vMax)
+                        : NumberUT.round(Rnd.getDouble(vMin, vMax));
 
                 if (vFin != 0) {
                     if (stat instanceof SimpleStat) {
@@ -223,9 +234,10 @@ public class TypedStatGenerator extends AbstractAttributeGenerator {
                         if (depend != null && rStat.isMainItem(item)) {
                             @SuppressWarnings("unchecked")
                             TypedStat dStat = ItemStats.getStat(depend);
-                            if (dStat != null && !dStat.isApplied(item)) {
+                            if (dStat != null && !dStat.isApplied(item) && !guaranteed.contains(dStat)) {
+                                // Make depend stat to be 100% rolled, without using up a roll.
                                 mapChance.put(dStat, 100D);
-                                // Make depend stat to be 100% rolled.
+                                guaranteed.add(dStat);
                                 count--;
                             }
                         }

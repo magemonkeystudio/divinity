@@ -20,6 +20,7 @@ import studio.magemonkey.divinity.modules.list.itemgenerator.ItemGeneratorManage
 import studio.magemonkey.divinity.modules.list.itemgenerator.api.AbstractAttributeGenerator;
 import studio.magemonkey.divinity.utils.LoreUT;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -117,6 +118,13 @@ public class AbilityGenerator extends AbstractAttributeGenerator {
         int     rollMin        = isMinUnlimited ? Rnd.get(rollMax + 1) : min;
         int     roll           = Rnd.get((isMaxUnlimited ? rollMax : rollMin), rollMax);
 
+        // Abilities with a 100% chance always appear, as far as the maximum allows.
+        List<AbilityGenerator.Ability> guaranteed = abilityMap.keySet()
+                .stream()
+                .filter(ability -> abilityMap.get(ability) >= 100D)
+                .collect(Collectors.toCollection(ArrayList::new));
+        roll = Math.max(roll, Math.min(guaranteed.size(), rollMax));
+
         // If get stats number is 0
         // Remove all stat placeholders
         if (roll <= 0) {
@@ -131,13 +139,16 @@ public class AbilityGenerator extends AbstractAttributeGenerator {
                 break;
             }
 
-            AbilityGenerator.Ability ability = Rnd.getRandomItem(abilityMap, true);
+            boolean forced = !guaranteed.isEmpty();
+            AbilityGenerator.Ability ability = forced
+                    ? guaranteed.remove(Rnd.get(guaranteed.size()))
+                    : Rnd.getRandomItem(abilityMap, true);
             if (ability == null) {
                 break;
             }
 
             // Minimal stats are added, so we can process chances
-            if (count >= rollMin) {
+            if (!forced && count >= rollMin) {
                 // If stats are not limited, then we will check
                 // for a chance to apply on item manually.
                 double chance = abilityMap.get(ability);
