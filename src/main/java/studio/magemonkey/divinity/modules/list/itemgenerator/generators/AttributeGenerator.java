@@ -6,7 +6,6 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import studio.magemonkey.codex.config.api.JYML;
 import studio.magemonkey.codex.util.NumberUT;
-import studio.magemonkey.codex.util.StringUT;
 import studio.magemonkey.codex.util.random.Rnd;
 import studio.magemonkey.divinity.Divinity;
 import studio.magemonkey.divinity.modules.list.itemgenerator.ItemGeneratorManager;
@@ -44,7 +43,8 @@ public class AttributeGenerator<A extends ItemLoreStat<?>> extends AbstractAttri
 
         this.minAmount = cfg.getInt(path + "minimum");
         this.maxAmount = cfg.getInt(path + "maximum");
-        this.loreFormat = StringUT.color(cfg.getStringList(path + "lore-format"));
+        this.loreFormat = loadLoreFormat(cfg, path + "lore-format",
+                attributesAll.stream().map(ItemLoreStat::getPlaceholder).collect(Collectors.toList()));
         this.attributes = new HashMap<>();
 
         attributesAll.forEach(att -> {
@@ -60,11 +60,6 @@ public class AttributeGenerator<A extends ItemLoreStat<?>> extends AbstractAttri
                 if (!this.getPlaceholder().equalsIgnoreCase(ItemGeneratorManager.PLACE_GEN_FABLED_ATTR)) {
                     cfg.addMissing(path2 + "round", false);
                 }
-            }
-
-            if (!this.loreFormat.contains(att.getPlaceholder())) {
-                this.loreFormat.add(att.getPlaceholder());
-                cfg.set(path + "lore-format", this.loreFormat);
             }
 
             double chance = cfg.getDouble(path2 + "chance");
@@ -149,16 +144,26 @@ public class AttributeGenerator<A extends ItemLoreStat<?>> extends AbstractAttri
 		System.out.println("Roll Max: " + rollMax);
 		System.out.println("Roll Total: " + roll);*/
 
+        // Create a map with a chances for each stat.
+        // Stats that can never roll (chance 0 or less) are left out, so they do not use up rolls.
+        Map<A, Double> mapChance = new HashMap<>();
+        stats.forEach((stat, values) -> {
+            if (values.getChance() > 0D) mapChance.put(stat, values.getChance());
+        });
+
+        // Stats with a 100% chance always appear, as far as the maximum allows.
+        List<A> guaranteed = mapChance.keySet()
+                .stream()
+                .filter(stat -> mapChance.get(stat) >= 100D)
+                .collect(Collectors.toCollection(ArrayList::new));
+        roll = Math.max(roll, Math.min(guaranteed.size(), rollMax));
+
         // If get stats number is 0
         // Remove all stat placeholders
         if (roll <= 0) {
             LoreUT.replacePlaceholder(item, this.placeholder, null);
             return;
         }
-
-        // Create a map with a chances for each stat
-        Map<A, Double> mapChance = new HashMap<>();
-        stats.forEach((stat, values) -> mapChance.put(stat, values.getChance()));
 
         boolean noStats = true;
         for (int count = 0; count < roll; count++) {
@@ -168,7 +173,11 @@ public class AttributeGenerator<A extends ItemLoreStat<?>> extends AbstractAttri
             // If min. stats are not added yet, DEFINITELY picked one of them from a map by a chance.
             // If min. stats are ADDED, picks random stat and check it chance manually.
             @Nullable A stat;
-            if (count < rollMin) { // Let's roll only 100% until we have our minimum or all the 100s are used.
+            boolean forced = !guaranteed.isEmpty();
+            if (forced) {
+                // Guaranteed stats first, in random order, so they cannot be crowded out by the others.
+                stat = guaranteed.remove(Rnd.get(guaranteed.size()));
+            } else if (count < rollMin) { // Let's roll only 100% until we have our minimum or all the 100s are used.
                 Map<A, Double> filtered = mapChance.keySet()
                         .stream()
                         .filter(a -> mapChance.get(a) >= 100D)
@@ -183,10 +192,13 @@ public class AttributeGenerator<A extends ItemLoreStat<?>> extends AbstractAttri
             // If depended stat is not persist in config,
             // then we can't add it because we don't know it values.
             DamageInformation values = stats.get(stat);
-            if (values == null) continue;
+            if (values == null) {
+                mapChance.remove(stat);
+                continue;
+            }
 
             // Minimal stats are added, so we can process chances
-            if (count >= rollMin) {
+            if (!forced && count >= rollMin) {
                 //System.out.println("Check for chance 1");
                 // Check for a chance to apply on item manually.
                 if (Rnd.get(true) >= values.getChance()) { // isMaxUnlimited &&
@@ -237,11 +249,12 @@ public class AttributeGenerator<A extends ItemLoreStat<?>> extends AbstractAttri
                         double          rndV2  = vMax;
 
                         if (!values.isFlatRange()) {
-                            rndV1 = NumberUT.round(Rnd.getDouble(vMin, vMax));
-                            rndV2 = NumberUT.round(Rnd.getDouble(vMin, vMax));
                             if (values.isRound()) {
-                                rndV1 = Math.round(rndV1);
-                                rndV2 = Math.round(rndV2);
+                                rndV1 = rollInteger(vMin, vMax);
+                                rndV2 = rollInteger(vMin, vMax);
+                            } else {
+                                rndV1 = NumberUT.round(Rnd.getDouble(vMin, vMax));
+                                rndV2 = NumberUT.round(Rnd.getDouble(vMin, vMax));
                             }
                         }
 
@@ -250,10 +263,10 @@ public class AttributeGenerator<A extends ItemLoreStat<?>> extends AbstractAttri
                         if (vFinMin != 0 || vFinMax != 0)
                             dmgAtt.add(item, new StatBonus(new double[]{vFinMin, vFinMax}, false, null), -1);
                     } else {
-                        double vFin = NumberUT.round(Rnd.getDouble(vMin, vMax));
-                        if (values.isRound()) {
-                            vFin = Math.round(vFin);
-                        }
+                        // Fabled attributes are whole numbers
+                        double vFin = values.isRound() || stat instanceof FabledAttribute
+                                ? rollInteger(vMin, vMax)
+                                : NumberUT.round(Rnd.getDouble(vMin, vMax));
 
                         if (vFin != 0) {
                             if (stat instanceof DefenseAttribute) {
@@ -261,7 +274,7 @@ public class AttributeGenerator<A extends ItemLoreStat<?>> extends AbstractAttri
                                 defAtt.add(item, new StatBonus(new double[]{vFin}, false, null), -1);
                             } else if (stat instanceof FabledAttribute) {
                                 FabledAttribute fabledAttribute = (FabledAttribute) stat;
-                                fabledAttribute.add(item, (int) Math.floor(vFin), -1);
+                                fabledAttribute.add(item, (int) vFin, -1);
                             }
                         }
                     }
