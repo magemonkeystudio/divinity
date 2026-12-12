@@ -191,21 +191,55 @@ public class VanillaWrapperListener extends IListener<Divinity> {
 
     /**
      * Makes the damage of the hit exactly what the request names. An amount whose type is not one of
-     * Divinity's damage types is left out.
+     * Divinity's damage types (a plain classification such as Fabled's {@code default}) is dealt as
+     * {@code unnamedType}, or left out if that is null.
      */
     private void replaceDamage(Map<DamageAttribute, Double> damages,
                                Map<DefenseAttribute, Double> defenses,
-                               Map<String, Double> amounts) {
-        String namespace = plugin.getName().toUpperCase(Locale.US);
+                               Map<String, Double> amounts,
+                               @Nullable DamageAttribute unnamedType) {
         damages.clear();
         amounts.forEach((type, amount) -> {
-            DamageAttribute dmgAtt = ItemStats.getDamageById(PrefixHelper.stripPrefix(namespace, type));
+            DamageAttribute dmgAtt = toDamageType(type);
+            if (dmgAtt == null) dmgAtt = unnamedType;
             if (dmgAtt == null) return;
             damages.merge(dmgAtt, amount, Double::sum);
 
             DefenseAttribute defAtt = dmgAtt.getAttachedDefense();
             if (defAtt != null) defenses.putIfAbsent(defAtt, 0D);
         });
+    }
+
+    /**
+     * @param type a damage type as a dealer named it, with or without Divinity's namespace
+     * @return Divinity's damage type of that id, or null if it is not one
+     */
+    @Nullable
+    private DamageAttribute toDamageType(@NotNull String type) {
+        return ItemStats.getDamageById(PrefixHelper.stripPrefix(plugin.getName().toUpperCase(Locale.US), type));
+    }
+
+    /**
+     * @return whether any damage type the config defines lists vanilla damage types it is attached to
+     */
+    private static boolean attachesVanillaTypes() {
+        return ItemStats.getDamages().stream().anyMatch(dmg -> !dmg.getAttachedDamageTypes().isEmpty());
+    }
+
+    /**
+     * The damage type a hit with no typed damage is dealt as: the one its vanilla damage type is attached to,
+     * where the server has vanilla damage types (1.20.4 and newer) and the config attaches them, then the one
+     * its cause is attached to, then the default.
+     *
+     * @param vanillaType the hit's vanilla damage type, already read if {@link #attachesVanillaTypes()}
+     */
+    @NotNull
+    private static DamageAttribute damageTypeOf(@NotNull DamageCause cause, @Nullable String vanillaType) {
+        DamageAttribute dmgAtt = null;
+        if (vanillaType != null && attachesVanillaTypes()) dmgAtt = ItemStats.getDamageByVanillaType(vanillaType);
+        if (dmgAtt == null) dmgAtt = ItemStats.getDamageByCause(cause);
+        if (dmgAtt == null) dmgAtt = ItemStats.getDamageByDefault();
+        return dmgAtt;
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
@@ -384,14 +418,11 @@ public class VanillaWrapperListener extends IListener<Divinity> {
         if (damages.isEmpty()) {
             // The vanilla damage type is finer than the cause, where the server has one (1.20.4 and newer)
             // and the config attaches it to a damage type
-            DamageAttribute dmgCause = null;
-            if (ItemStats.getDamages().stream().anyMatch(dmg -> !dmg.getAttachedDamageTypes().isEmpty())) {
-                if (!vanillaTypeKnown) vanillaType = DamageSources.get().getDamageType(e);
-                if (vanillaType != null) dmgCause = ItemStats.getDamageByVanillaType(vanillaType);
+            if (!vanillaTypeKnown && attachesVanillaTypes()) {
+                vanillaType = DamageSources.get().getDamageType(e);
+                vanillaTypeKnown = true;
             }
-            if (dmgCause == null) dmgCause = ItemStats.getDamageByCause(cause);
-            if (dmgCause == null) dmgCause = ItemStats.getDamageByDefault();
-            damages.put(dmgCause, damageStart);
+            damages.put(damageTypeOf(cause, vanillaType), damageStart);
             damageStart = 0;
         }
 
@@ -461,9 +492,20 @@ public class VanillaWrapperListener extends IListener<Divinity> {
                         (dmgKey, dmgVal) -> (dmgVal != null ? dmgVal : 0) + damageStart2));
 
         if (typed != null) {
-            replaceDamage(damages, defenses, Collections.singletonMap(typed.getType(), typed.getAmount()));
+            // DamageManager#dealDamage only opens a deal for one of Divinity's own types
+            replaceDamage(damages, defenses, Collections.singletonMap(typed.getType(), typed.getAmount()), null);
         } else if (request != null && request.getWeaponStats() == WeaponStatsMode.REPLACE) {
-            replaceDamage(damages, defenses, request.getAmounts());
+            // An amount under a plain classification (a Fabled skill's "default") is still the hit's damage. It
+            // gets the type a hit with no typed damage gets, rather than being dropped.
+            DamageAttribute unnamedType = null;
+            if (request.getAmounts().keySet().stream().anyMatch(type -> toDamageType(type) == null)) {
+                if (!vanillaTypeKnown && attachesVanillaTypes()) {
+                    vanillaType = DamageSources.get().getDamageType(e);
+                    vanillaTypeKnown = true;
+                }
+                unnamedType = damageTypeOf(cause, vanillaType);
+            }
+            replaceDamage(damages, defenses, request.getAmounts(), unnamedType);
         }
 
         DivinityDamageEvent.BeforeScale beforeScale = new DivinityDamageEvent.BeforeScale(victim,
