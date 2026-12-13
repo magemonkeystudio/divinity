@@ -729,11 +729,17 @@ public class VanillaWrapperListener extends IListener<Divinity> {
                 if (dmgAtt == null) return;
 
                 String type = dmgAtt.getId();
-                String id   = type.equals("physical") ? AttributeRegistry.PHYSICAL_DAMAGE : "rpgdefense-" + type;
 
-                double damage = BuffRegistry.scaleDamageForDefense(id, victim, value);
-                // ...and the documented shield classifier, DIVINITY_<type>, which was never asked for
+                // A shield has one classifier, so each name is asked for and a shield answers to only one of
+                // them. The Divinity names come first, so those shields absorb before the older ones.
+                double damage = BuffRegistry.scaleDamageForDefense("DIVINITY_defense_" + type, victim, value);
                 damage = BuffRegistry.scaleDamageForDefense("DIVINITY_" + type, victim, damage);
+                if (type.equals("physical")) {
+                    damage = BuffRegistry.scaleDamageForDefense(AttributeRegistry.PHYSICAL_DEFENSE, victim, damage);
+                    damage = BuffRegistry.scaleDamageForDefense(AttributeRegistry.PHYSICAL_DAMAGE, victim, damage);
+                } else {
+                    damage = BuffRegistry.scaleDamageForDefense("rpgdefense-" + type, victim, damage);
+                }
 
                 damages.put(dmgAtt, damage);
             });
@@ -751,16 +757,11 @@ public class VanillaWrapperListener extends IListener<Divinity> {
 
                 double defense = value;
 
-                // The buff and attribute keys below are the wrong way round compared with the damage side:
-                // the buff gets the bare id and the attribute gets the DIVINITY_defense_ key. Both are kept
-                // because servers may rely on them. The documented buff key, DIVINITY_defense_<type>, was
-                // never asked for, so it is added.
+                // Both the bare id (rpgdefense-<type>, physical-defense) and DIVINITY_defense_<type> buffs apply
                 defense = BuffRegistry.scaleValue(id, victim, defense);
                 defense = BuffRegistry.scaleValue("DIVINITY_defense_" + type, victim, defense);
 
-                defense = AttributeRegistry.scaleAttribute("DIVINITY_defense_" + id.replace("rpgdefense-", ""),
-                        victim,
-                        defense);
+                defense = scaleDefenseAttribute(type, victim, defense);
 
                 if (projectile != null) {
                     defense = BuffRegistry.scaleValue("DIVINITY_defense_" + AttributeRegistry.PROJECTILE_DEFENSE,
@@ -779,6 +780,24 @@ public class VanillaWrapperListener extends IListener<Divinity> {
                 defenses.put(defAtt, defense);
             });
         }
+    }
+
+    /**
+     * Applies the Fabled attribute for a defense type. {@code DIVINITY_defense_<type>} is preferred: the older
+     * name is only asked for when that one left the value as it was, so an attribute that lists both is not
+     * applied twice.
+     * <p>
+     * Physical has no {@code physical-defense} fallback here, because Fabled applies that attribute to the
+     * damage itself.
+     */
+    private static double scaleDefenseAttribute(String type, LivingEntity victim, double defense) {
+        double scaled = AttributeRegistry.scaleAttribute("DIVINITY_defense_" + type, victim, defense);
+        if (scaled != defense) return scaled;
+
+        String olderName = type.equals("physical")
+                ? "DIVINITY_defense_" + AttributeRegistry.PHYSICAL_DEFENSE
+                : "rpgdefense-" + type;
+        return AttributeRegistry.scaleAttribute(olderName, victim, defense);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)

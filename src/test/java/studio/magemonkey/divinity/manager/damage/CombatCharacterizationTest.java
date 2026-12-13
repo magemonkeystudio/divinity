@@ -1446,12 +1446,13 @@ class CombatCharacterizationTest extends MockedTest {
                 "attribute physical-damage Attacker",
                 "buff DIVINITY_damage_melee-damage Attacker",
                 "attribute melee-damage Attacker",
-                "damage-for-defense physical-damage Victim",
+                "damage-for-defense DIVINITY_defense_physical Victim",
                 "damage-for-defense DIVINITY_physical Victim",
-                // The first buff key and the attribute key are the wrong way round compared with the damage
-                // side. They are kept for servers that rely on them; the documented buff key follows.
+                "damage-for-defense physical-defense Victim",
+                "damage-for-defense physical-damage Victim",
                 "buff physical-defense Victim",
                 "buff DIVINITY_defense_physical Victim",
+                "attribute DIVINITY_defense_physical Victim",
                 "attribute DIVINITY_defense_physical-defense Victim",
                 "buff DIVINITY_defense_melee-defense Victim",
                 "attribute melee-defense Victim"), calls);
@@ -1468,11 +1469,13 @@ class CombatCharacterizationTest extends MockedTest {
                 "attribute rpgdamage-fire Attacker",
                 "buff DIVINITY_damage_melee-damage Attacker",
                 "attribute melee-damage Attacker",
-                "damage-for-defense rpgdefense-fire Victim",
+                "damage-for-defense DIVINITY_defense_fire Victim",
                 "damage-for-defense DIVINITY_fire Victim",
+                "damage-for-defense rpgdefense-fire Victim",
                 "buff rpgdefense-fire Victim",
                 "buff DIVINITY_defense_fire Victim",
                 "attribute DIVINITY_defense_fire Victim",
+                "attribute rpgdefense-fire Victim",
                 "buff DIVINITY_defense_melee-defense Victim",
                 "attribute melee-defense Victim"), calls);
     }
@@ -1493,10 +1496,13 @@ class CombatCharacterizationTest extends MockedTest {
                 "attribute physical-damage Attacker",
                 "buff DIVINITY_damage_projectile-damage Attacker",
                 "attribute projectile-damage Attacker",
-                "damage-for-defense physical-damage Victim",
+                "damage-for-defense DIVINITY_defense_physical Victim",
                 "damage-for-defense DIVINITY_physical Victim",
+                "damage-for-defense physical-defense Victim",
+                "damage-for-defense physical-damage Victim",
                 "buff physical-defense Victim",
                 "buff DIVINITY_defense_physical Victim",
+                "attribute DIVINITY_defense_physical Victim",
                 "attribute DIVINITY_defense_physical-defense Victim",
                 "buff DIVINITY_defense_projectile-defense Victim",
                 "attribute projectile-defense Victim"), calls);
@@ -1514,10 +1520,13 @@ class CombatCharacterizationTest extends MockedTest {
         });
 
         assertEquals(List.of(
-                "damage-for-defense physical-damage Victim",
+                "damage-for-defense DIVINITY_defense_physical Victim",
                 "damage-for-defense DIVINITY_physical Victim",
+                "damage-for-defense physical-defense Victim",
+                "damage-for-defense physical-damage Victim",
                 "buff physical-defense Victim",
                 "buff DIVINITY_defense_physical Victim",
+                "attribute DIVINITY_defense_physical Victim",
                 "attribute DIVINITY_defense_physical-defense Victim",
                 "buff DIVINITY_defense_melee-defense Victim",
                 "attribute melee-defense Victim"), calls);
@@ -1538,10 +1547,13 @@ class CombatCharacterizationTest extends MockedTest {
         }
 
         assertEquals(List.of(
-                "damage-for-defense physical-damage Victim",
+                "damage-for-defense DIVINITY_defense_physical Victim",
                 "damage-for-defense DIVINITY_physical Victim",
+                "damage-for-defense physical-defense Victim",
+                "damage-for-defense physical-damage Victim",
                 "buff physical-defense Victim",
                 "buff DIVINITY_defense_physical Victim",
+                "attribute DIVINITY_defense_physical Victim",
                 "attribute DIVINITY_defense_physical-defense Victim",
                 "buff DIVINITY_defense_melee-defense Victim",
                 "attribute melee-defense Victim"), calls);
