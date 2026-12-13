@@ -3,7 +3,6 @@ package studio.magemonkey.divinity.manager.damage;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
-import org.bukkit.event.entity.EntityDamageEvent.DamageCause;
 import org.jetbrains.annotations.NotNull;
 import studio.magemonkey.codex.api.damage.DamageContexts;
 import studio.magemonkey.codex.api.damage.DamageRequest;
@@ -48,8 +47,7 @@ public final class FinalDamageProvider {
      *     <li>the target is not a living entity;</li>
      *     <li>the event is one of Fabled's throwaway events that ask whether an attack is allowed;</li>
      *     <li>the hit is described by a request with {@link WeaponStatsMode#RAW}, read with
-     *     {@link DamageContexts#peek(EntityDamageEvent)}, which does not claim it;</li>
-     *     <li>it is a vanilla sweep attack and vanilla sweeping is disabled (Divinity cancels it).</li>
+     *     {@link DamageContexts#peek(EntityDamageEvent)}, which does not claim it.</li>
      * </ul>
      * True otherwise, including for some hits that then fire no event, because what decides them is not
      * known until Divinity's handler runs. In every such case the Bukkit event ends up cancelled, so a plugin
@@ -58,7 +56,11 @@ public final class FinalDamageProvider {
      *     <li>a dodged hit (the roll happens in the handler);</li>
      *     <li>a hit the attacker may not deal to the target (protection plugins, NPCs), which Divinity
      *     cancels. That check asks WorldGuard and Citizens, so it is not repeated here;</li>
-     *     <li>a hit cancelled by a listener of one of Divinity's own events before {@code Result}.</li>
+     *     <li>a hit cancelled by a listener of one of Divinity's own events before {@code Result};</li>
+     *     <li>a vanilla sweep attack while vanilla sweeping is disabled. Divinity cancels these at
+     *     {@code LOWEST}, so a listener that skips cancelled events never asks about one; the answer only
+     *     matters if another plugin uncancels it, and then Divinity's handler cancels it again. Saying false
+     *     here would make Codex fire the event for a hit that never lands.</li>
      * </ul>
      */
     public static boolean willFire(@NotNull EntityDamageEvent event) {
@@ -72,11 +74,6 @@ public final class FinalDamageProvider {
 
         DamageRequest request = DamageContexts.peek(event);
         if (request != null && request.getWeaponStats() == WeaponStatsMode.RAW) return false;
-
-        if (event instanceof EntityDamageByEntityEvent
-                && event.getCause() == DamageCause.ENTITY_SWEEP_ATTACK
-                && EngineCfg.COMBAT_DISABLE_VANILLA_SWEEP
-                && ((EntityDamageByEntityEvent) event).getDamager() instanceof LivingEntity) return false;
 
         return true;
     }

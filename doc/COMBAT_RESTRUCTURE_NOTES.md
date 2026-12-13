@@ -221,12 +221,22 @@ lift the cap in the test and restore it.
 - **Cancelling** a `Result` through either class cancels the Bukkit event, as it did.
 - **Provider.** `FinalDamageProvider` registers in `Divinity#enable` and unregisters in `Divinity#disable` (a reload
   does both). Its predicate mirrors the early returns of `VanillaWrapperListener#onVanillaDamage` that come before
-  any event: vanilla-only handling, a target that is not living, Fabled's throwaway events, a `RAW` request, and a
-  disabled vanilla sweep. The request is read with `DamageContexts.peek` (Codex `1.3.0-dev.4`), which does not claim
+  any event: vanilla-only handling, a target that is not living, Fabled's throwaway events and a `RAW` request. The request is read with `DamageContexts.peek` (Codex `1.3.0-dev.4`), which does not claim
   it; never use `claim` there. Keep the two in step; `FinalDamageProviderTest` fires each case and checks the predicate against the
   handler. It does not repeat Codex's `canFights` (WorldGuard and Citizens), and it cannot know the dodge roll or
   what Divinity's own event listeners will do: those hits get `true` and no event, but each of them ends cancelled.
   **A dodged hit fires no `FinalDamageEvent`.**
+- **Codex fires the event when Divinity says no.** Since codex#201 (`1.3.0-dev.5`), Codex's `FinalDamageFallback`
+  fires `FinalDamageEvent` at `HIGHEST` for any uncancelled hit on a living entity that no provider will fire it for.
+  Codex loads first, so it runs before Divinity's handler. So "false" means "Codex announces this hit", not "nobody
+  does": never answer false for a hit Divinity is going to cancel. Divinity's tests load the fallback too (it ships in
+  the Codex snapshot), which is how four `FinalDamageProviderTest` tests broke the Dec 2026 release build after #391
+  merged against an older snapshot. Those tests now check that Divinity did not fire, and that Codex did.
+- **Disabled vanilla sweeps are cancelled at `LOWEST`** (`VanillaWrapperListener#onVanillaSweep`), so no listener that
+  skips cancelled events, Codex's fallback included, sees them. It skips the same hits `onVanillaDamage` leaves before
+  its own sweep check, and claims the request and typed deal the way `onVanillaDamage` would. `willFire` says true for
+  these sweeps; it is only asked about one another plugin uncancelled, and `onVanillaDamage` then cancels it again.
+  Before this, the sweep reached Codex's fallback uncancelled and Fabled's triggers ran on hits that never landed.
 - **Hit actions run before `Result`.** Each damage type's `getHitActions().process(damager)` runs inside the
   per-type loop, so a cancelled `Result` does not stop them. The `Result` Javadoc used to say nothing post-hit runs
   after a cancel; it now says this. They were not moved after `Result`: that would change what runs when a
