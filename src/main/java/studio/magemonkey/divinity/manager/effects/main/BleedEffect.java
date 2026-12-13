@@ -1,12 +1,14 @@
 package studio.magemonkey.divinity.manager.effects.main;
 
 import studio.magemonkey.codex.api.damage.DamageOrigin;
+import studio.magemonkey.codex.api.damage.WeaponStatsMode;
 import studio.magemonkey.codex.api.damage.DamageRequest;
 import studio.magemonkey.divinity.manager.damage.DamageManager;
 import org.bukkit.Material;
 import org.bukkit.Particle;
 import org.bukkit.entity.LivingEntity;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import studio.magemonkey.codex.util.EffectUT;
 import studio.magemonkey.divinity.manager.effects.IEffectType;
 import studio.magemonkey.divinity.manager.effects.IPeriodicEffect;
@@ -17,10 +19,12 @@ public class BleedEffect extends IPeriodicEffect {
 
     protected Function<LivingEntity, Double> damageFunction;
     protected String                         blood;
+    protected String                         damageType;
 
     private BleedEffect(@NotNull Builder builder) {
         super(builder);
         this.damageFunction = builder.damageFunction;
+        this.damageType = builder.damageType;
 
         this.blood = builder.blood.name();
         if (builder.bloodColor != null) {
@@ -31,7 +35,13 @@ public class BleedEffect extends IPeriodicEffect {
     @Override
     public boolean onTrigger(boolean force) {
         double damage = this.damageFunction.apply(this.target);
-        DamageManager.deal(this.target, damage, null, DamageRequest.builder().origin(DamageOrigin.EFFECT).build());
+        DamageRequest.Builder request = DamageRequest.builder().origin(DamageOrigin.EFFECT);
+        if (this.damageType != null) {
+            // Without this the hit has no type of its own and takes the one attached to its cause
+            request.amount("DIVINITY_" + this.damageType, Double.isNaN(damage) ? 0D : Math.max(0D, damage))
+                    .weaponStats(WeaponStatsMode.REPLACE);
+        }
+        DamageManager.deal(this.target, damage, null, request.build());
         EffectUT.playEffect(this.target.getEyeLocation(), this.blood, 0.2f, 0.2f, 0.2f, 0.1f, 20);
 
         return true;
@@ -58,6 +68,7 @@ public class BleedEffect extends IPeriodicEffect {
         private Function<LivingEntity, Double> damageFunction;
         private Particle                       blood;
         private String                         bloodColor;
+        private String                         damageType;
 
         public Builder(double lifeTime, double interval, @NotNull Function<LivingEntity, Double> damageFunction) {
             super(lifeTime, interval);
@@ -74,6 +85,12 @@ public class BleedEffect extends IPeriodicEffect {
 
         public Builder withFunction(@NotNull Function<LivingEntity, Double> damageFunction) {
             this.damageFunction = damageFunction;
+            return this.self();
+        }
+
+        @NotNull
+        public Builder withDamageType(@Nullable String damageType) {
+            this.damageType = damageType;
             return this.self();
         }
 
