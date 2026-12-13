@@ -803,10 +803,73 @@ class CombatCharacterizationTest extends MockedTest {
                 .build());
 
         // Fire as in damageRegistry_divinityType_isReducedByMatchingDefense; an id needs no namespace; an
-        // unknown type is left out; the weapon's 20 and the event's 11 are not used
-        assertEquals(Map.of("fire", 2.72D, "physical", 3D), rounded(damagesOf(victim)));
-        assertEquals(5.72D, victim.lastEvent.getFinalDamage(), DELTA);
+        // unknown type is dealt as the type the hit's cause gives (physical, the default, for a swing), so it
+        // adds to the named physical 3; the weapon's 20 and the event's 11 are not used
+        assertEquals(Map.of("fire", 2.72D, "physical", 7D), rounded(damagesOf(victim)));
+        assertEquals(9.72D, victim.lastEvent.getFinalDamage(), DELTA);
         assertEquals(FULL_PIPELINE, firedEvents);
+    }
+
+    @Test
+    void request_replace_withFabledsDefaultClassifier_dealsTheAmount() {
+        attacker.getInventory().setItemInMainHand(weapon(Map.of("physical", 20D, "fire", 10D)));
+        refresh(attacker);
+        refresh(victim);
+        firedEvents.clear();
+
+        // What a Fabled damage mechanic with weapon stats "Replace" and the default classifier describes
+        dealDescribed(5, DamageRequest.builder()
+                .origin(DamageOrigin.SKILL)
+                .source(attacker)
+                .weaponStats(WeaponStatsMode.REPLACE)
+                .amount("default", 5)
+                .build());
+
+        // The requested 5 as the type a hit with no typed damage gets; none of the weapon's damage
+        assertEquals(Map.of("physical", 5D), damagesOf(victim));
+        assertEquals(5D, victim.lastEvent.getFinalDamage(), DELTA);
+        assertEquals(FULL_PIPELINE, firedEvents);
+    }
+
+    @Test
+    void request_replace_unknownType_takesTheTypeOfTheHitsCause() {
+        attacker.getInventory().setItemInMainHand(weapon(Map.of("physical", 20D)));
+        refresh(attacker);
+        refresh(victim);
+        Map<DamageModifier, Double> modifiers = modifiers(5);
+        EntityDamageByEntityEvent event = new EntityDamageByEntityEvent(attacker,
+                victim,
+                DamageCause.MAGIC,
+                modifiers,
+                functions(modifiers));
+
+        try (DamageScope ignored = DamageContexts.open(victim, DamageRequest.builder()
+                .source(attacker)
+                .weaponStats(WeaponStatsMode.REPLACE)
+                .amount("default", 5)
+                .build())) {
+            server.getPluginManager().callEvent(event);
+        }
+
+        // MAGIC is attached to magical, as for environmental damage with that cause
+        assertEquals(Map.of("magical", 5D), damagesOf(victim));
+    }
+
+    @Test
+    void request_replace_unknownAndKnownTypes_areEachDealt() {
+        victim.getInventory().setChestplate(armor(Map.of("fire", 10D)));
+        refresh(attacker);
+        refresh(victim);
+
+        dealDescribed(9, DamageRequest.builder()
+                .source(attacker)
+                .weaponStats(WeaponStatsMode.REPLACE)
+                .amount("DIVINITY_fire", 4)
+                .amount("default", 5)
+                .build());
+
+        // Fire as in request_replace_usesOnlyTheNamedAmounts, the unknown 5 as the default type
+        assertEquals(Map.of("fire", 2.72D, "physical", 5D), rounded(damagesOf(victim)));
     }
 
     @Test

@@ -23,19 +23,7 @@ public class NewEnchantmentGUI extends AbstractEditorGUI {
     public void setContents() {
         int i = 0;
         for (String key : list) {
-            i++;
-            if (i % this.inventory.getSize() == 53) {
-                this.setSlot(i, getNextButton());
-                i++;
-            } else if (i % 9 == 8) {
-                i++;
-            }
-            if (i % this.inventory.getSize() == 45) {
-                this.setSlot(i, getPrevButton());
-                i++;
-            } else if (i % 9 == 0) {
-                i++;
-            }
+            i = nextListSlot(i);
             setSlot(i, new Slot(createItem(Material.ENCHANTED_BOOK,
                     "&e" + key,
                     "&6Left-Click: &eSet")) {
@@ -59,7 +47,6 @@ public class NewEnchantmentGUI extends AbstractEditorGUI {
                 }
             });
         }
-        this.setSlot(this.getPages() * this.inventory.getSize() - 9, getPrevButton());
-        this.setSlot(this.getPages() * this.inventory.getSize() - 1, getNextButton());
+        setPageButtons();
     }
 }

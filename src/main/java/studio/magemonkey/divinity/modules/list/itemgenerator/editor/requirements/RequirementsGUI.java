@@ -35,19 +35,7 @@ public class RequirementsGUI extends AbstractEditorGUI {
         levels.add(null);
         int i = 0;
         for (Integer level : levels) {
-            i++;
-            if (i % this.inventory.getSize() == 53) {
-                this.setSlot(i, getNextButton());
-                i++;
-            } else if (i % 9 == 8) {
-                i++;
-            }
-            if (i % this.inventory.getSize() == 45) {
-                this.setSlot(i, getPrevButton());
-                i++;
-            } else if (i % 9 == 0) {
-                i++;
-            }
+            i = nextListSlot(i);
             setSlot(i, level == null ?
                     new Slot(createItem(Material.REDSTONE,
                             "&eAdd new requirement")) {
@@ -100,8 +88,7 @@ public class RequirementsGUI extends AbstractEditorGUI {
                     });
         }
         levels.remove(levels.size() - 1);
-        this.setSlot(this.getPages() * this.inventory.getSize() - 9, getPrevButton());
-        this.setSlot(this.getPages() * this.inventory.getSize() - 1, getNextButton());
+        setPageButtons();
     }
 
     protected TreeMap<Integer, String> getRequirements() {

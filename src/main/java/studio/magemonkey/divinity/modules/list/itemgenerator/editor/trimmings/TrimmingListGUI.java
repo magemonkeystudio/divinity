@@ -107,19 +107,7 @@ public class TrimmingListGUI extends AbstractEditorGUI {
         }
         int i = 0;
         for (ArmorTrim trim : list) {
-            i++;
-            if (i % this.inventory.getSize() == 53) {
-                this.setSlot(i, getNextButton());
-                i++;
-            } else if (i % 9 == 8) {
-                i++;
-            }
-            if (i % this.inventory.getSize() == 45) {
-                this.setSlot(i, getPrevButton());
-                i++;
-            } else if (i % 9 == 0) {
-                i++;
-            }
+            i = nextListSlot(i);
             if (i == 1) {
                 double weight = map.getOrDefault(null, 0D);
                 setSlot(i, new Slot(createItem(Material.FLINT,
@@ -173,8 +161,7 @@ public class TrimmingListGUI extends AbstractEditorGUI {
         if (list.get(list.size() - 1) == null) {
             list.remove(list.size() - 1);
         }
-        this.setSlot(this.getPages() * this.inventory.getSize() - 9, getPrevButton());
-        this.setSlot(this.getPages() * this.inventory.getSize() - 1, getNextButton());
+        setPageButtons();
     }
 
     public static String getPath(ArmorTrim armorTrim) {

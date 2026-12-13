@@ -47,8 +47,42 @@ public abstract class AbstractEditorGUI extends Menu {
                 }
             }
         }
+        if (page < 0) {
+            // Codex's Menu takes the page modulo the page count, which stays negative for a negative page, so
+            // "previous" on the first page would open an empty page instead of the last one
+            this.slots.clear();
+            setContents();
+            page = Math.floorMod(page, getPages());
+        }
         super.open(page);
         AbstractEditorGUI.instance = this;
+    }
+
+    /**
+     * The slot for the next entry of a list that may run over several pages. Entries fill columns 1 to 7 of
+     * every row, so the first and last column stay free: the bottom corners of each page hold the page buttons
+     * {@link #setPageButtons()} adds. Slots past the first page are on the following pages, as
+     * {@link #open(int)} lays them out.
+     *
+     * @param previous the slot of the previous entry, or 0 before the first entry
+     * @return the slot for the next entry
+     */
+    protected static int nextListSlot(int previous) {
+        int slot = previous + 1;
+        while (slot % 9 == 0 || slot % 9 == 8) slot++;
+        return slot;
+    }
+
+    /**
+     * Puts the previous and next page buttons in the bottom corners of every page. Call this after every
+     * entry is in place.
+     */
+    protected void setPageButtons() {
+        int size = this.inventory.getSize();
+        for (int page = 1, pages = getPages(); page <= pages; page++) {
+            this.setSlot(page * size - 9, getPrevButton());
+            this.setSlot(page * size - 1, getNextButton());
+        }
     }
 
     public void shutdown() {AbstractEditorGUI.instance = null;}

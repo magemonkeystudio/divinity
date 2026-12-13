@@ -32,28 +32,10 @@ public class StatListGUI extends AbstractEditorGUI {
             list.addAll(section.getKeys(false));
         }
 
-        this.slots.clear();
-
-        // Get from and to based on the page. I always can have 45 entries per page
-        int from = this.getPage() * 45;
-        int to = Math.min(from + 45, list.size());
-
+        // Every entry gets a slot; Menu#open shows the page asked for
         int i = 0;
-        for(int j = from; j < to; j++) {
-            String entry = list.get(j);
-            i++;
-            if (i % this.inventory.getSize() == 53) {
-                this.setSlot(i, getNextButton());
-                i++;
-            } else if (i % 9 == 8) {
-                i++;
-            }
-            if (i % this.inventory.getSize() == 45) {
-                this.setSlot(i, getPrevButton());
-                i++;
-            } else if (i % 9 == 0) {
-                i++;
-            }
+        for (String entry : list) {
+            i = nextListSlot(i);
 
             ItemStack itemStack = null;
             switch (this.itemType) {
@@ -101,7 +83,6 @@ public class StatListGUI extends AbstractEditorGUI {
             });
 
         }
-        this.setSlot(this.getPages() * this.inventory.getSize() - 9, getPrevButton());
-        this.setSlot(this.getPages() * this.inventory.getSize() - 1, getNextButton());
+        setPageButtons();
     }
 }

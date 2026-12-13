@@ -134,19 +134,7 @@ public class BonusCategoryGUI extends AbstractEditorGUI {
         list.add(null);
         int i = 0;
         for (String group : list) {
-            i++;
-            if (i % this.inventory.getSize() == 53) {
-                this.setSlot(i, getNextButton());
-                i++;
-            } else if (i % 9 == 8) {
-                i++;
-            }
-            if (i % this.inventory.getSize() == 45) {
-                this.setSlot(i, getPrevButton());
-                i++;
-            } else if (i % 9 == 0) {
-                i++;
-            }
+            i = nextListSlot(i);
             setSlot(i, group == null ?
                     new Slot(createItem(Material.REDSTONE, "&eAdd new " + this.category.getDescription())) {
                         @Override
@@ -181,8 +169,7 @@ public class BonusCategoryGUI extends AbstractEditorGUI {
                     });
         }
         list.remove(list.size() - 1);
-        this.setSlot(this.getPages() * this.inventory.getSize() - 9, getPrevButton());
-        this.setSlot(this.getPages() * this.inventory.getSize() - 1, getNextButton());
+        setPageButtons();
     }
 
     public enum ItemType {

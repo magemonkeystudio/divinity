@@ -151,6 +151,11 @@ lift the cap in the test and restore it.
   one-charge `AdjustStatEffect` trick could outlive its hit and change the attacker's next swing.
 - **In `ADD` mode the request's typed amounts are ignored.** The amount is the Bukkit damage call's. See
   the plan for why.
+- **In `REPLACE` mode an amount whose key is not a Divinity damage type is still dealt.** Fabled keys a skill's
+  amount by its classifier, `default` unless changed, so dropping such amounts made a `Replace` skill deal
+  nothing. They take the type a hit with no typed damage gets (vanilla damage type, then cause, then the
+  default type), added to any named amount of that type. `IGNORE` never reads the amounts: it deals the event's
+  damage as that same type.
 - **Fabled's `*-defense` attribute stats describe damage taken,** not a defense value. Applying one to
   Divinity's defense value lowers defense where a server expects it to rise. `melee-defense` and
   `projectile-defense` are already applied that way; do not extend the pattern without a decision.
