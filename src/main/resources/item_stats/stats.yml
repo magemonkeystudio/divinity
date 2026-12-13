@@ -159,6 +159,10 @@ BLEED_RATE:
     damage: '%damage% * 0.5'
     of-max-health: false
     duration: 10.0
+    # Optional. The damage type from damage.yml that bleeding is dealt as. Only defense that blocks
+    # this type reduces it, so use a type that no defense blocks to make bleeding ignore armor.
+    # Left out, bleeding is dealt as the type attached to the CUSTOM damage cause, or the default one.
+    # damage-type: magical
 
 DISARM_RATE:
   enabled: true
