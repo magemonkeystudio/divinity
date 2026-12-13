@@ -159,10 +159,13 @@ BLEED_RATE:
     damage: '%damage% * 0.5'
     of-max-health: false
     duration: 10.0
-    # Optional. The damage type from damage.yml that bleeding is dealt as. Only defense that blocks
-    # this type reduces it, so use a type that no defense blocks to make bleeding ignore armor.
+    # Optional. The damage type from damage.yml that bleeding is dealt as. Only Divinity defense that
+    # blocks this type reduces it. '_vanilla_generic' is blocked by none by default, so it makes bleeding
+    # ignore Divinity armor. Protection enchantments still apply (enchant_protection in combat.yml).
+    # A type of your own needs a lower priority than 'physical', or it becomes the default damage type.
+    # With this set, Fabled's 'defense-custom' attribute no longer affects bleeding.
     # Left out, bleeding is dealt as the type attached to the CUSTOM damage cause, or the default one.
-    # damage-type: magical
+    # damage-type: _vanilla_generic
 
 DISARM_RATE:
   enabled: true

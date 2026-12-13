@@ -208,12 +208,13 @@ public class Config extends IConfigTemplate {
                 String  formula  = cfg.getString(path2 + "settings.damage", "%damage% * 0.5");
                 boolean ofMax    = cfg.getBoolean(path2 + "settings.of-max-health");
                 double  duration = cfg.getDouble(path2 + "settings.duration", 10);
-                String  dmgType  = cfg.getString(path2 + "settings.damage-type");
-                if (dmgType != null && ItemStats.getDamageById(dmgType) == null) {
-                    this.plugin.warn("Unknown damage type '" + dmgType + "' for " + statType.name()
-                            + " in stats.yml. Bleeding will use the default type.");
-                    dmgType = null;
+                String          typeName = cfg.getString(path2 + "settings.damage-type");
+                DamageAttribute type     = typeName == null ? null : ItemStats.getDamageById(typeName);
+                if (typeName != null && type == null) {
+                    this.plugin.warn("Unknown damage type '" + typeName + "' for " + statType.name()
+                            + " in stats.yml. Bleeding will have no damage type of its own.");
                 }
+                String dmgType = type == null ? null : type.getId();
                 stat = new BleedStat(statName, statFormat, statCap, formula, ofMax, duration, dmgType);
             } else {
                 stat = new SimpleStat(statType, statName, statFormat, statCap);
