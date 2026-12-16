@@ -89,6 +89,10 @@ public class EngineCfg {
 
     public static String LORE_STYLE_DAMAGE_FORMAT_SINGLE;
     public static String LORE_STYLE_DAMAGE_FORMAT_RANGE;
+    /** Whether damage lore puts a sign (and colour) in front of the number. Off by default. */
+    public static boolean LORE_STYLE_DAMAGE_SIGN_ENABLED;
+    public static String  LORE_STYLE_DAMAGE_SIGN_POSITIVE = "&a+";
+    public static String  LORE_STYLE_DAMAGE_SIGN_NEGATIVE = "&c";
 
     private static String                   LORE_STYLE_DURA_FORMAT_NAME;
     private static String                   LORE_STYLE_DURA_FORMAT_UNBREAKABLE;
@@ -261,6 +265,9 @@ public class EngineCfg {
         EngineCfg.LORE_STYLE_DAMAGE_FORMAT_SINGLE = StringUT.color(cfg.getString(path + "format.single", "&f%value%"));
         EngineCfg.LORE_STYLE_DAMAGE_FORMAT_RANGE =
                 StringUT.color(cfg.getString(path + "format.double", "&f%min% &7- &f%max%"));
+        EngineCfg.LORE_STYLE_DAMAGE_SIGN_ENABLED = cfg.getBoolean(path + "sign.enabled", false);
+        EngineCfg.LORE_STYLE_DAMAGE_SIGN_POSITIVE = StringUT.color(cfg.getString(path + "sign.positive", "&a+"));
+        EngineCfg.LORE_STYLE_DAMAGE_SIGN_NEGATIVE = StringUT.color(cfg.getString(path + "sign.negative", "&c"));
 
         path = "lore.stats.style.durability.";
         EngineCfg.LORE_STYLE_DURA_FORMAT_MAP = new TreeMap<>();
