@@ -154,7 +154,7 @@ lore:
           single: '&f%value%'
           double: '&f%min% &7- &f%max%'
         # Optional sign in front of damage numbers. With 'enabled: true', a single value shows as e.g. +5 or -3,
-        # and a range puts the sign on its minimum (+1 - 9). 'negative' is only a colour: the '-' is part of the number.
+        # and each end of a range gets its own sign (+1 - +9, -3 - +5). 'negative' is only a colour: the '-' is part of the number.
         sign:
           enabled: false
           positive: '&a+'

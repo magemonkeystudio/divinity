@@ -290,7 +290,7 @@ public class DamageAttribute extends DuplicableItemLoreStat<StatBonus> implement
             sVal = EngineCfg.LORE_STYLE_DAMAGE_FORMAT_SINGLE.replace("%value%", sVal);
         } else {
             String sMin = withSign(array[0], NumberUT.format(array[0]));
-            String sMax = NumberUT.format(array[1]);
+            String sMax = withSign(array[1], NumberUT.format(array[1]));
             if (value.isBaseStat()) { // Apply refines
                 RefineManager refine = Divinity.getInstance().getModuleCache().getRefineManager();
                 if (refine != null) {
