@@ -262,13 +262,25 @@ public class DamageAttribute extends DuplicableItemLoreStat<StatBonus> implement
         return this.mythicFactionModifier.getOrDefault(faction.toLowerCase(), 1D);
     }
 
+    /**
+     * Puts the configured sign (and colour) in front of an already formatted damage number, when
+     * {@code lore.stats.style.damage.sign.enabled} is on. The {@code -} of a negative number comes from the
+     * number itself, so the negative setting is only a colour. Zero is left alone.
+     */
+    static String withSign(double value, String formatted) {
+        if (!EngineCfg.LORE_STYLE_DAMAGE_SIGN_ENABLED) return formatted;
+        if (value > 0) return EngineCfg.LORE_STYLE_DAMAGE_SIGN_POSITIVE + formatted;
+        if (value < 0) return EngineCfg.LORE_STYLE_DAMAGE_SIGN_NEGATIVE + formatted;
+        return formatted;
+    }
+
     @Override
     @NotNull
     public String formatValue(@NotNull ItemStack item, @NotNull StatBonus value) {
         double[] array = value.getValue();
         String   sVal;
         if (array.length == 1) {
-            sVal = NumberUT.format(array[0]);
+            sVal = withSign(array[0], NumberUT.format(array[0]));
             if (value.isPercent()) {
                 sVal += EngineCfg.LORE_CHAR_PERCENT;
             } else if (value.isBaseStat()) {
@@ -277,8 +289,8 @@ public class DamageAttribute extends DuplicableItemLoreStat<StatBonus> implement
             }
             sVal = EngineCfg.LORE_STYLE_DAMAGE_FORMAT_SINGLE.replace("%value%", sVal);
         } else {
-            String sMin = NumberUT.format(array[0]);
-            String sMax = NumberUT.format(array[1]);
+            String sMin = withSign(array[0], NumberUT.format(array[0]));
+            String sMax = withSign(array[1], NumberUT.format(array[1]));
             if (value.isBaseStat()) { // Apply refines
                 RefineManager refine = Divinity.getInstance().getModuleCache().getRefineManager();
                 if (refine != null) {
