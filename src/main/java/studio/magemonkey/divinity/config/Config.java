@@ -263,7 +263,12 @@ public class Config extends IConfigTemplate {
         java.io.File file = new java.io.File(dir, group + ".yml");
         if (!group.matches("[a-z0-9_]+") || ItemStats.getCustomGroups().containsKey(group) || file.exists())
             throw new IllegalArgumentException();
-        JYML cfg = new JYML(file);
+        JYML cfg;
+        try {
+            cfg = new JYML(file);
+        } catch (InvalidConfigurationException e) {
+            throw new IllegalArgumentException(e);
+        }
         cfg.save();
         if (!file.isFile()) throw new IllegalArgumentException();
         ItemStats.registerCustomGroup(group);
@@ -283,8 +288,13 @@ public class Config extends IConfigTemplate {
             if (file.getName().equalsIgnoreCase(group + ".yml")) target = file;
         }
         if (target == null) throw new IllegalArgumentException();
-        JYML cfg = new JYML(target);
-        try { cfg.load(target); } catch (Exception e) { throw new IllegalArgumentException(e); }
+        JYML cfg;
+        try {
+            cfg = new JYML(target);
+            cfg.load(target);
+        } catch (Exception e) {
+            throw new IllegalArgumentException(e);
+        }
         cfg.set(key + ".enabled", true);
         cfg.set(key + ".name", "&f" + Character.toUpperCase(key.charAt(0)) + key.substring(1));
         cfg.set(key + ".format", "&f%name% %value%");
