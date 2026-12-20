@@ -13,7 +13,7 @@ public class CustomGroupsGUI extends AbstractEditorGUI {
         int i = 0;
         for (String group : ItemStats.getCustomGroups().keySet()) {
             i = nextListSlot(i);
-            setSlot(i, new Slot(createItem(Material.BOOK, "&e" + group, "&eModify")) {
+            setSlot(i, new Slot(createItem(Material.BOOK, ItemStats.getCustomGroupName(group), "&eModify")) {
                 @Override public void onLeftClick() {
                     openSubMenu(new MainStatsGUI(player, itemGenerator, EditorGUI.ItemType.ITEM_STATS, "generator.custom-stats." + group));
                 }

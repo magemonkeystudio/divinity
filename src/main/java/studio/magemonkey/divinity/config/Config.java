@@ -228,25 +228,28 @@ public class Config extends IConfigTemplate {
     private void setupCustomStats() {
         java.io.File dir = new java.io.File(plugin.getDataFolder(), "item_stats_custom");
         dir.mkdirs();
-        java.io.File defaultGroup = new java.io.File(dir, "defaultgroup.yml");
-        if (!defaultGroup.exists()) {
+        java.io.File[] files = dir.listFiles((d, n) -> n.endsWith(".yml"));
+        if (files == null) return;
+        if (files.length == 0) {
             try {
                 JYML.loadOrExtract(plugin, "/item_stats_custom/defaultgroup.yml");
             } catch (InvalidConfigurationException e) {
                 plugin.warn("Failed to load default custom stats: defaultgroup.yml");
                 e.printStackTrace();
             }
+            files = dir.listFiles((d, n) -> n.endsWith(".yml"));
+            if (files == null) return;
         }
-        java.io.File[] files = dir.listFiles((d, n) -> n.endsWith(".yml"));
-        if (files == null) return;
         Arrays.sort(files);
         for (java.io.File file : files) {
             String group = file.getName().substring(0, file.getName().length()-4).toLowerCase(Locale.ROOT);
             if (!group.matches("[a-z0-9_]+")) continue;
             org.bukkit.configuration.file.YamlConfiguration y = new org.bukkit.configuration.file.YamlConfiguration();
             try { y.load(file); } catch (Exception e) { plugin.warn("Invalid custom stats: " + file.getName()); continue; }
-            ItemStats.registerCustomGroup(group);
-            for (String key : y.getKeys(false)) registerCustomStat(group, key, y);
+            ItemStats.registerCustomGroup(group, y.getString("group-name", "&e" + group));
+            for (String key : y.getKeys(false)) {
+                if (!key.equals("group-name")) registerCustomStat(group, key, y);
+            }
         }
     }
 
@@ -254,7 +257,7 @@ public class Config extends IConfigTemplate {
         String id = "custom_" + key.toLowerCase(Locale.ROOT);
         if (!id.matches("[a-z0-9_]+") || ItemStats.getCustomStat(id) != null || !y.getBoolean(key+".enabled", true)) return;
         ItemStats.registerCustom(group, new studio.magemonkey.divinity.stats.items.attributes.api.CustomStat(id,
-                y.getString(key+".name", key), y.getString(key+".format", "&a▸ %name%: &f%value%"),
+                y.getString(key+".name", key), y.getString(key+".format", "&f%name% %value%"),
                 y.getDouble(key+".capacity", -1), y.getBoolean(key+".percent", false), y.getBoolean(key+".can-be-negative", true)));
     }
 
@@ -269,9 +272,11 @@ public class Config extends IConfigTemplate {
         } catch (InvalidConfigurationException e) {
             throw new IllegalArgumentException(e);
         }
+        String displayName = "&e" + group;
+        cfg.set("group-name", displayName);
         cfg.save();
         if (!file.isFile()) throw new IllegalArgumentException();
-        ItemStats.registerCustomGroup(group);
+        ItemStats.registerCustomGroup(group, displayName);
     }
 
     public void createCustomStat(String group, String key) {

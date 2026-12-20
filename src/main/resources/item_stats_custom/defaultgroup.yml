@@ -1,7 +1,9 @@
+group-name: '&eDefault Group'
+
 health:
   enabled: true
-  name: '&cЗдоровье'
-  format: '&7%name%: &f%value%'
+  name: 'Health'
+  format: '&f%name% %value%'
   capacity: -1
   percent: false
   can-be-negative: true

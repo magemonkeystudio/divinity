@@ -38,18 +38,24 @@ import java.util.*;
 public class ItemStats {
 
     private static final Map<String, List<TypedStat>> CUSTOM_GROUPS = new LinkedHashMap<>();
+    private static final Map<String, String> CUSTOM_GROUP_NAMES = new HashMap<>();
+    public static String getCustomGroupName(String group) {
+        return CUSTOM_GROUP_NAMES.getOrDefault(group, "&e" + group);
+    }
     public static Map<String, List<TypedStat>> getCustomGroups() { return Collections.unmodifiableMap(CUSTOM_GROUPS); }
-    public static void registerCustomGroup(String group) {
+    public static void registerCustomGroup(String group, String displayName) {
         CUSTOM_GROUPS.computeIfAbsent(group, k -> new ArrayList<>());
+        CUSTOM_GROUP_NAMES.put(group, displayName);
     }
     public static void registerCustom(String group, studio.magemonkey.divinity.stats.items.attributes.api.CustomStat stat) {
         CUSTOM_GROUPS.computeIfAbsent(group, k -> new ArrayList<>()).add(stat);
         registerAttribute(stat);
     }
     public static TypedStat getCustomStat(String id) {
-        for (List<TypedStat> group : CUSTOM_GROUPS.values())
-            for (TypedStat stat : group) if (stat.getId().equalsIgnoreCase(id)) return stat;
-        return null;
+        if (id == null) return null;
+        ItemLoreStat<?> stat = getAttribute(id.toLowerCase(Locale.ROOT));
+        return stat instanceof studio.magemonkey.divinity.stats.items.attributes.api.CustomStat
+                ? (studio.magemonkey.divinity.stats.items.attributes.api.CustomStat) stat : null;
     }
     public static Collection<TypedStat> getAllItemStats() {
         List<TypedStat> result = new ArrayList<>(getStats());
@@ -113,6 +119,7 @@ public class ItemStats {
         STATS.clear();
         DYNAMIC_STATS.removeIf(s -> s instanceof studio.magemonkey.divinity.stats.items.attributes.api.CustomStat);
         CUSTOM_GROUPS.clear();
+        CUSTOM_GROUP_NAMES.clear();
         AMMO.clear();
         HANDS.clear();
         SOCKETS.clear();
