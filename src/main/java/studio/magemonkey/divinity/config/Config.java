@@ -69,6 +69,7 @@ public class Config extends IConfigTemplate {
         this.setupDamages();
         this.setupDefense();
         this.setupStats();
+        this.setupCustomStats();
         this.setupHand();
         this.setupAmmo();
         this.setupSockets();
@@ -222,6 +223,76 @@ public class Config extends IConfigTemplate {
 
             ItemStats.registerStat(stat);
         }
+    }
+
+    private void setupCustomStats() {
+        java.io.File dir = new java.io.File(plugin.getDataFolder(), "item_stats_custom");
+        dir.mkdirs();
+        java.io.File defaultGroup = new java.io.File(dir, "defaultgroup.yml");
+        if (!defaultGroup.exists()) {
+            try {
+                JYML.loadOrExtract(plugin, "/item_stats_custom/defaultgroup.yml");
+            } catch (InvalidConfigurationException e) {
+                plugin.warn("Failed to load default custom stats: defaultgroup.yml");
+                e.printStackTrace();
+            }
+        }
+        java.io.File[] files = dir.listFiles((d, n) -> n.endsWith(".yml"));
+        if (files == null) return;
+        Arrays.sort(files);
+        for (java.io.File file : files) {
+            String group = file.getName().substring(0, file.getName().length()-4).toLowerCase(Locale.ROOT);
+            if (!group.matches("[a-z0-9_]+")) continue;
+            org.bukkit.configuration.file.YamlConfiguration y = new org.bukkit.configuration.file.YamlConfiguration();
+            try { y.load(file); } catch (Exception e) { plugin.warn("Invalid custom stats: " + file.getName()); continue; }
+            ItemStats.registerCustomGroup(group);
+            for (String key : y.getKeys(false)) registerCustomStat(group, key, y);
+        }
+    }
+
+    private void registerCustomStat(String group, String key, org.bukkit.configuration.ConfigurationSection y) {
+        String id = "custom_" + key.toLowerCase(Locale.ROOT);
+        if (!id.matches("[a-z0-9_]+") || ItemStats.getCustomStat(id) != null || !y.getBoolean(key+".enabled", true)) return;
+        ItemStats.registerCustom(group, new studio.magemonkey.divinity.stats.items.attributes.api.CustomStat(id,
+                y.getString(key+".name", key), y.getString(key+".format", "&a▸ %name%: &f%value%"),
+                y.getDouble(key+".capacity", -1), y.getBoolean(key+".percent", false), y.getBoolean(key+".can-be-negative", true)));
+    }
+
+    public void createCustomGroup(String group) {
+        java.io.File dir = new java.io.File(plugin.getDataFolder(), "item_stats_custom");
+        java.io.File file = new java.io.File(dir, group + ".yml");
+        if (!group.matches("[a-z0-9_]+") || ItemStats.getCustomGroups().containsKey(group) || file.exists())
+            throw new IllegalArgumentException();
+        JYML cfg = new JYML(file);
+        cfg.save();
+        if (!file.isFile()) throw new IllegalArgumentException();
+        ItemStats.registerCustomGroup(group);
+    }
+
+    public void createCustomStat(String group, String key) {
+        if (!group.matches("[a-z0-9_]+") || !key.matches("[a-z0-9_]+") || !ItemStats.getCustomGroups().containsKey(group)
+                || ItemStats.getAttribute("custom_" + key) != null) throw new IllegalArgumentException();
+        java.io.File dir = new java.io.File(plugin.getDataFolder(), "item_stats_custom");
+        java.io.File[] files = dir.listFiles((d, n) -> n.endsWith(".yml"));
+        if (files == null) throw new IllegalArgumentException();
+        java.io.File target = null;
+        for (java.io.File file : files) {
+            org.bukkit.configuration.file.YamlConfiguration existing = new org.bukkit.configuration.file.YamlConfiguration();
+            try { existing.load(file); } catch (Exception e) { throw new IllegalArgumentException(e); }
+            for (String id : existing.getKeys(false)) if (id.equalsIgnoreCase(key)) throw new IllegalArgumentException();
+            if (file.getName().equalsIgnoreCase(group + ".yml")) target = file;
+        }
+        if (target == null) throw new IllegalArgumentException();
+        JYML cfg = new JYML(target);
+        try { cfg.load(target); } catch (Exception e) { throw new IllegalArgumentException(e); }
+        cfg.set(key + ".enabled", true);
+        cfg.set(key + ".name", "&f" + Character.toUpperCase(key.charAt(0)) + key.substring(1));
+        cfg.set(key + ".format", "&f%name% %value%");
+        cfg.set(key + ".capacity", -1);
+        cfg.set(key + ".percent", false);
+        cfg.set(key + ".can-be-negative", true);
+        cfg.save();
+        registerCustomStat(group, key, cfg);
     }
 
     private void setupHand() {

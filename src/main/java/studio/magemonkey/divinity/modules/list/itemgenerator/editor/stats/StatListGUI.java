@@ -17,17 +17,22 @@ import java.util.List;
 
 public class StatListGUI extends AbstractEditorGUI {
     private final EditorGUI.ItemType itemType;
+    private final String rootPath;
 
     public StatListGUI(Player player, ItemGeneratorReference itemGenerator, EditorGUI.ItemType itemType) {
+        this(player, itemGenerator, itemType, itemType.getPath());
+    }
+    public StatListGUI(Player player, ItemGeneratorReference itemGenerator, EditorGUI.ItemType itemType, String rootPath) {
         super(player, 6, "Editor/" + itemType.getTitle(), itemGenerator);
         this.itemType = itemType;
+        this.rootPath = rootPath;
     }
 
     @Override
     public void setContents() {
         JYML                 cfg     = itemGenerator.getConfig();
         List<String>         list    = new ArrayList<>();
-        ConfigurationSection section = cfg.getConfigurationSection(MainStatsGUI.ItemType.LIST.getPath(this.itemType));
+        ConfigurationSection section = cfg.getConfigurationSection((rootPath + "." + MainStatsGUI.ItemType.LIST.getPath()));
         if (section != null) {
             list.addAll(section.getKeys(false));
         }
@@ -56,7 +61,7 @@ public class StatListGUI extends AbstractEditorGUI {
             if (itemStack == null) {
                 itemStack = new ItemStack(Material.PAPER);
             }
-            String path = MainStatsGUI.ItemType.LIST.getPath(this.itemType) + '.' + entry + '.';
+            String path = (rootPath + "." + MainStatsGUI.ItemType.LIST.getPath()) + '.' + entry + '.';
             String roundDisplay = this.itemType == EditorGUI.ItemType.FABLED_ATTRIBUTES
                     ? ""
                     : "&bRound: &a" + cfg.getBoolean(path + "round", false);
@@ -78,10 +83,18 @@ public class StatListGUI extends AbstractEditorGUI {
                     openSubMenu(new StatGUI(player,
                             itemGenerator,
                             itemType,
-                            MainStatsGUI.ItemType.LIST.getPath(itemType) + '.' + entry));
+                            (rootPath + "." + MainStatsGUI.ItemType.LIST.getPath()) + '.' + entry));
                 }
             });
 
+        }
+        if (rootPath.startsWith("generator.custom-stats.")) {
+            String group = rootPath.substring("generator.custom-stats.".length());
+            setSlot(nextListSlot(i), new Slot(createItem(Material.REDSTONE, "&eAdd new stat")) {
+                @Override public void onLeftClick() {
+                    createCustomEntry("stat", id -> Divinity.getInstance().cfg().createCustomStat(group, id));
+                }
+            });
         }
         setPageButtons();
     }

@@ -157,6 +157,30 @@ public abstract class AbstractEditorGUI extends Menu {
         }.runTask(Divinity.getInstance());
     }
 
+    // Reuse the original chat prompt; only the registry mutation is scheduled on the server thread.
+    protected void createCustomEntry(String label, java.util.function.Consumer<String> create) {
+        sendSetMessage(label, null, input -> {
+            String id = input.toLowerCase(java.util.Locale.ROOT);
+            if (!id.matches("[a-z0-9_]+")) throw new IllegalArgumentException();
+            new BukkitRunnable() {
+                @Override public void run() {
+                    try {
+                        create.accept(id);
+                        ItemGeneratorManager manager = Divinity.getInstance().getModuleManager().getModule(ItemGeneratorManager.class);
+                        for (ItemGeneratorManager.GeneratorItem generator : new java.util.ArrayList<>(manager.getItems())) {
+                            if (!generator.getId().equalsIgnoreCase(itemGenerator.getId()))
+                                manager.load(generator.getId(), generator.getConfig());
+                        }
+                    } catch (IllegalArgumentException e) {
+                        Divinity.getInstance().lang().ItemGenerator_Cmd_Editor_Error_InvalidInput.replace("%input%", input)
+                                .replace("%value%", label).send(player);
+                    }
+                    saveAndReopen();
+                }
+            }.runTask(Divinity.getInstance());
+        });
+    }
+
     protected void setDefault(String path) {
         this.itemGenerator.getConfig().set(path, ItemGeneratorManager.commonItemGenerator.get(path));
     }

@@ -1,0 +1,7 @@
+health:
+  enabled: true
+  name: '&cЗдоровье'
+  format: '&7%name%: &f%value%'
+  capacity: -1
+  percent: false
+  can-be-negative: true

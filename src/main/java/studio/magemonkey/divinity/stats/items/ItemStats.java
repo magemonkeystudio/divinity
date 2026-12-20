@@ -37,6 +37,25 @@ import java.util.*;
 
 public class ItemStats {
 
+    private static final Map<String, List<TypedStat>> CUSTOM_GROUPS = new LinkedHashMap<>();
+    public static Map<String, List<TypedStat>> getCustomGroups() { return Collections.unmodifiableMap(CUSTOM_GROUPS); }
+    public static void registerCustomGroup(String group) {
+        CUSTOM_GROUPS.computeIfAbsent(group, k -> new ArrayList<>());
+    }
+    public static void registerCustom(String group, studio.magemonkey.divinity.stats.items.attributes.api.CustomStat stat) {
+        CUSTOM_GROUPS.computeIfAbsent(group, k -> new ArrayList<>()).add(stat);
+        registerAttribute(stat);
+    }
+    public static TypedStat getCustomStat(String id) {
+        for (List<TypedStat> group : CUSTOM_GROUPS.values())
+            for (TypedStat stat : group) if (stat.getId().equalsIgnoreCase(id)) return stat;
+        return null;
+    }
+    public static Collection<TypedStat> getAllItemStats() {
+        List<TypedStat> result = new ArrayList<>(getStats());
+        CUSTOM_GROUPS.values().forEach(result::addAll);
+        return result;
+    }
     private static final Map<String, DamageAttribute>            DAMAGES          = new LinkedHashMap<>();
     private static final Map<String, DefenseAttribute>           DEFENSES         = new LinkedHashMap<>();
     private static final Map<SimpleStat.Type, TypedStat>         STATS            = new HashMap<>();
@@ -92,6 +111,8 @@ public class ItemStats {
         DAMAGES.clear();
         DEFENSES.clear();
         STATS.clear();
+        DYNAMIC_STATS.removeIf(s -> s instanceof studio.magemonkey.divinity.stats.items.attributes.api.CustomStat);
+        CUSTOM_GROUPS.clear();
         AMMO.clear();
         HANDS.clear();
         SOCKETS.clear();
