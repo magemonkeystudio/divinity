@@ -279,7 +279,7 @@ public class Config extends IConfigTemplate {
         ItemStats.registerCustomGroup(group, displayName);
     }
 
-    public void createCustomStat(String group, String key) {
+    public void createCustomStat(String group, String key, String displayName) {
         if (!group.matches("[a-z0-9_]+") || !key.matches("[a-z0-9_]+") || !ItemStats.getCustomGroups().containsKey(group)
                 || ItemStats.getAttribute("custom_" + key) != null) throw new IllegalArgumentException();
         java.io.File dir = new java.io.File(plugin.getDataFolder(), "item_stats_custom");
@@ -301,7 +301,7 @@ public class Config extends IConfigTemplate {
             throw new IllegalArgumentException(e);
         }
         cfg.set(key + ".enabled", true);
-        cfg.set(key + ".name", "&f" + Character.toUpperCase(key.charAt(0)) + key.substring(1));
+        cfg.set(key + ".name", displayName);
         cfg.set(key + ".format", "&f%name% %value%");
         cfg.set(key + ".capacity", -1);
         cfg.set(key + ".percent", false);

@@ -92,7 +92,7 @@ public class StatListGUI extends AbstractEditorGUI {
             String group = rootPath.substring("generator.custom-stats.".length());
             setSlot(nextListSlot(i), new Slot(createItem(Material.REDSTONE, "&eAdd new stat")) {
                 @Override public void onLeftClick() {
-                    createCustomEntry("stat", id -> Divinity.getInstance().cfg().createCustomStat(group, id));
+                    createNamedCustomEntry("stat", (id, name) -> Divinity.getInstance().cfg().createCustomStat(group, id, name));
                 }
             });
         }
