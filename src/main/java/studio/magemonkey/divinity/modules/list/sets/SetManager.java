@@ -402,6 +402,7 @@ public class SetManager extends QModule {
                 bonusMap.loadStats(cfg, path2 + "item-stats");
                 bonusMap.loadDamages(cfg, path2 + "damage-types");
                 bonusMap.loadDefenses(cfg, path2 + "defense-types");
+                bonusMap.loadFabledAttributes(cfg, path2 + "fabled-attributes");
 
                 SetElementBonus spe = new SetElementBonus(amount, bonusLore, potions, bonusMap);
                 this.elementBonus.put(amount, spe);
