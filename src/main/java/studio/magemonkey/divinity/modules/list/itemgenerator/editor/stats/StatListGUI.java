@@ -11,6 +11,7 @@ import studio.magemonkey.divinity.hooks.EHook;
 import studio.magemonkey.divinity.hooks.external.FabledHook;
 import studio.magemonkey.divinity.modules.list.itemgenerator.editor.AbstractEditorGUI;
 import studio.magemonkey.divinity.modules.list.itemgenerator.editor.EditorGUI;
+import studio.magemonkey.divinity.stats.items.ItemStats;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -33,7 +34,11 @@ public class StatListGUI extends AbstractEditorGUI {
         JYML                 cfg     = itemGenerator.getConfig();
         List<String>         list    = new ArrayList<>();
         ConfigurationSection section = cfg.getConfigurationSection((rootPath + "." + MainStatsGUI.ItemType.LIST.getPath()));
-        if (section != null) {
+        if (rootPath.startsWith("generator.custom-stats.")) {
+            String group = rootPath.substring("generator.custom-stats.".length());
+            ItemStats.getCustomGroups().getOrDefault(group, List.of())
+                    .forEach(stat -> list.add(stat.getId()));
+        } else if (section != null) {
             list.addAll(section.getKeys(false));
         }
 
