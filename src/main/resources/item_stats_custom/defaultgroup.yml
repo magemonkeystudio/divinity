@@ -7,3 +7,6 @@ health:
   capacity: -1
   percent: false
   can-be-negative: true
+  sign:
+    positive: 'default'
+    negative: 'default'

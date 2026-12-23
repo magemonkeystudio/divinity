@@ -10,7 +10,6 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import studio.magemonkey.codex.compat.VersionManager;
 import studio.magemonkey.codex.util.ItemUT;
-import studio.magemonkey.codex.util.NumberUT;
 import studio.magemonkey.codex.util.StringUT;
 import studio.magemonkey.divinity.Divinity;
 import studio.magemonkey.divinity.config.EngineCfg;
@@ -35,6 +34,11 @@ public class SimpleStat extends DuplicableItemLoreStat<StatBonus> implements Typ
 
     protected Type   statType;
     private   double cap;
+    private StatSign signs = StatSign.DEFAULT;
+
+    public void setSigns(StatSign signs) { this.signs = signs; }
+
+    public String getSign(double value) { return signs.get(value); }
 
     public SimpleStat(
             @NotNull Type statType,
@@ -235,12 +239,13 @@ public class SimpleStat extends DuplicableItemLoreStat<StatBonus> implements Typ
         if (val == 0 && !isBaseAttack) return "";
 
         boolean bonus = !this.isMainItem(item);
-        String  sVal  = NumberUT.format(val);
+        String customSign = this.getSign(val);
+        String sVal = StatSign.format(val, customSign);
 
         boolean baseBonus     = isBaseAttack && ItemUtils.isArmor(item);
         boolean baseAttackAdd = isBaseAttack && baseBonus;
 
-        if (baseAttackAdd || !isBaseAttack && (this.canBeNegative() || bonus)) {
+        if ("default".equals(customSign) && (baseAttackAdd || !isBaseAttack && (this.canBeNegative() || bonus))) {
             sVal = (val > 0 ? EngineCfg.LORE_CHAR_POSITIVE : EngineCfg.LORE_CHAR_NEGATIVE) + sVal;
         }
         if (this.isPercent()) {

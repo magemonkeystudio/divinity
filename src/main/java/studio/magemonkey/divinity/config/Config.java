@@ -15,6 +15,7 @@ import studio.magemonkey.divinity.Divinity;
 import studio.magemonkey.divinity.stats.items.ItemStats;
 import studio.magemonkey.divinity.stats.items.attributes.*;
 import studio.magemonkey.divinity.stats.items.attributes.api.SimpleStat;
+import studio.magemonkey.divinity.stats.items.attributes.api.StatSign;
 import studio.magemonkey.divinity.stats.items.attributes.api.TypedStat;
 import studio.magemonkey.divinity.stats.items.attributes.stats.BleedStat;
 import studio.magemonkey.divinity.stats.items.attributes.stats.DurabilityStat;
@@ -129,11 +130,14 @@ public class Config extends IConfigTemplate {
                     mythicFactionMod
             );
 
+            damageAttribute.setSigns(loadSigns(cfg, path, "-min"), loadSigns(cfg, path, "-max"));
+
             // Optional, and only used on Minecraft 1.20.4 and newer
             damageAttribute.setAttachedDamageTypes(cfg.getStringList(path + "attached-damage-types"));
 
             ItemStats.registerDamage(damageAttribute);
         }
+        cfg.saveChanges();
     }
 
     private void setupDefense() {
@@ -171,8 +175,10 @@ public class Config extends IConfigTemplate {
                     defDamages,
                     defProtFactor);
 
+            defenseAttribute.setSigns(loadSigns(cfg, path, ""));
             ItemStats.registerDefense(defenseAttribute);
         }
+        cfg.saveChanges();
     }
 
     private void setupStats() {
@@ -194,6 +200,8 @@ public class Config extends IConfigTemplate {
 
         for (SimpleStat.Type statType : TypedStat.Type.values()) {
             String path2 = statType.name() + ".";
+            StatSign signs = statType != TypedStat.Type.DURABILITY && cfg.isConfigurationSection(statType.name())
+                    ? loadSigns(cfg, path2, "") : StatSign.DEFAULT;
             if (!cfg.getBoolean(path2 + "enabled")) {
                 continue;
             }
@@ -221,8 +229,19 @@ public class Config extends IConfigTemplate {
                 stat = new SimpleStat(statType, statName, statFormat, statCap);
             }
 
+            if (stat instanceof SimpleStat) ((SimpleStat) stat).setSigns(signs);
             ItemStats.registerStat(stat);
         }
+        cfg.saveChanges();
+    }
+
+    private StatSign loadSigns(JYML cfg, String path, String suffix) {
+        String positive = path + "sign.positive" + suffix;
+        String negative = path + "sign.negative" + suffix;
+        cfg.addMissing(positive, "default");
+        cfg.addMissing(negative, "default");
+        return new StatSign(StringUT.color(cfg.getString(positive, "default")),
+                StringUT.color(cfg.getString(negative, "default")));
     }
 
     private void setupCustomStats() {
@@ -244,12 +263,19 @@ public class Config extends IConfigTemplate {
         for (java.io.File file : files) {
             String group = file.getName().substring(0, file.getName().length()-4).toLowerCase(Locale.ROOT);
             if (!group.matches("[a-z0-9_]+")) continue;
-            org.bukkit.configuration.file.YamlConfiguration y = new org.bukkit.configuration.file.YamlConfiguration();
-            try { y.load(file); } catch (Exception e) { plugin.warn("Invalid custom stats: " + file.getName()); continue; }
+            JYML y;
+            try { y = new JYML(file); y.load(file); } catch (Exception e) { plugin.warn("Invalid custom stats: " + file.getName()); continue; }
             ItemStats.registerCustomGroup(group, y.getString("group-name", "&e" + group));
             for (String key : y.getKeys(false)) {
-                if (!key.equals("group-name")) registerCustomStat(group, key, y);
+                if (!key.equals("group-name")) {
+                    if (y.isConfigurationSection(key)) {
+                        y.addMissing(key + ".sign.positive", "default");
+                        y.addMissing(key + ".sign.negative", "default");
+                    }
+                    registerCustomStat(group, key, y);
+                }
             }
+            y.saveChanges();
         }
     }
 
@@ -258,7 +284,9 @@ public class Config extends IConfigTemplate {
         if (!id.matches("[a-z0-9_]+") || ItemStats.getCustomStat(id) != null || !y.getBoolean(key+".enabled", true)) return;
         ItemStats.registerCustom(group, new studio.magemonkey.divinity.stats.items.attributes.api.CustomStat(id,
                 y.getString(key+".name", key), y.getString(key+".format", "&f%name% %value%"),
-                y.getDouble(key+".capacity", -1), y.getBoolean(key+".percent", false), y.getBoolean(key+".can-be-negative", true)));
+                y.getDouble(key+".capacity", -1), y.getBoolean(key+".percent", false), y.getBoolean(key+".can-be-negative", true),
+                StringUT.color(y.getString(key+".sign.positive", "default")),
+                StringUT.color(y.getString(key+".sign.negative", "default"))));
     }
 
     public void createCustomGroup(String group) {
@@ -306,6 +334,8 @@ public class Config extends IConfigTemplate {
         cfg.set(key + ".capacity", -1);
         cfg.set(key + ".percent", false);
         cfg.set(key + ".can-be-negative", true);
+        cfg.set(key + ".sign.positive", "default");
+        cfg.set(key + ".sign.negative", "default");
         cfg.save();
         registerCustomStat(group, key, cfg);
     }

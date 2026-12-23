@@ -1,4 +1,7 @@
 physical:
+  sign:
+    positive: 'default'
+    negative: 'default'
   priority: 100
   name: Physical Defense
   format: '&6▸ %name%: &f%value% %condition%'
@@ -7,6 +10,9 @@ physical:
   protection-factor: 0.8
 
 magical:
+  sign:
+    positive: 'default'
+    negative: 'default'
   priority: 10
   name: Magical Defense
   format: '&d▸ %name%: &f%value% %condition%'
@@ -15,6 +21,9 @@ magical:
   protection-factor: 0.8
 
 fire:
+  sign:
+    positive: 'default'
+    negative: 'default'
   priority: 10
   name: Fire Defense
   format: '&c▸ %name%: &f%value% %condition%'
@@ -23,6 +32,9 @@ fire:
   protection-factor: 0.8
 
 poison:
+  sign:
+    positive: 'default'
+    negative: 'default'
   priority: 10
   name: Poison Defense
   format: '&a▸ %name%: &f%value% %condition%'
@@ -31,6 +43,9 @@ poison:
   protection-factor: 0.8
 
 water:
+  sign:
+    positive: 'default'
+    negative: 'default'
   priority: 10
   name: Water Defense
   format: '&9▸ %name%: &f%value% %condition%'
@@ -39,6 +54,9 @@ water:
   protection-factor: 0.8
 
 wind:
+  sign:
+    positive: 'default'
+    negative: 'default'
   priority: 10
   name: Wind Defense
   format: '&7▸ %name%: &f%value% %condition%'
