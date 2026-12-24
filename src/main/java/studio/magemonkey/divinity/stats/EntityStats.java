@@ -233,7 +233,6 @@ public class EntityStats {
             this.permaEffects.clear();
             this.bonuses.clear();
             this.bonusMaps.clear();
-            this.updateFabledBonuses();
             this.damageMeta = null;
             this.aoeIgnore = false;
             this.invalidateSnapshot();
@@ -574,9 +573,10 @@ public class EntityStats {
     }
 
     private void updateFabledBonuses() {
-        if (this.isPlayer() && plugin.getHook(EHook.SKILL_API) instanceof FabledHook) {
-            FabledHook hook = (FabledHook) plugin.getHook(EHook.SKILL_API);
-            hook.updateSetAttributes(this.player, this.bonusMaps);
+        if (!this.isPlayer()) return;
+        Object hook = plugin.getHook(EHook.SKILL_API);
+        if (hook instanceof FabledHook) {
+            ((FabledHook) hook).updateSetAttributes(this.player, this.bonuses);
         }
     }
 

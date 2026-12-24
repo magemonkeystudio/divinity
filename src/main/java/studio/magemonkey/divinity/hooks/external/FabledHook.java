@@ -13,6 +13,7 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.jetbrains.annotations.NotNull;
 import studio.magemonkey.codex.hooks.HookState;
+import studio.magemonkey.codex.hooks.Hooks;
 import studio.magemonkey.codex.hooks.NHook;
 import studio.magemonkey.codex.util.StringUT;
 import studio.magemonkey.divinity.Divinity;
@@ -34,8 +35,7 @@ import studio.magemonkey.fabled.api.event.SkillDamageEvent;
 import studio.magemonkey.fabled.api.player.PlayerData;
 import studio.magemonkey.fabled.api.player.PlayerAttributeModifier;
 import studio.magemonkey.fabled.api.enums.Operation;
-import studio.magemonkey.divinity.stats.bonus.BonusMap;
-import studio.magemonkey.divinity.stats.bonus.BonusCalculator;
+import studio.magemonkey.divinity.stats.items.api.ItemLoreStat;
 import java.util.function.BiFunction;
 import studio.magemonkey.fabled.api.player.PlayerSkill;
 import studio.magemonkey.fabled.api.skills.Skill;
@@ -48,38 +48,66 @@ public class FabledHook extends NHook<Divinity> implements HookLevel, HookClass 
         super(plugin);
     }
 
-    // Apply the already collected Divinity bonuses through the Fabled API.
-    public void updateSetAttributes(Player player, List<BonusMap> maps) {
-        if (!Fabled.isLoaded()) return;
+    private static final String SET_BONUS_PREFIX = "divinity:set-bonus:";
+
+    public void updateSetAttributes(Player player,
+                                    Map<ItemLoreStat<?>, List<BiFunction<Boolean, Double, Double>>> bonuses) {
+        if (!Fabled.isLoaded() || Hooks.isNPC(player)) return;
         PlayerData data = Fabled.getData(player);
         if (data == null) return;
-        Map<String, List<BiFunction<Boolean, Double, Double>>> grouped = new HashMap<>();
-        for (BonusMap map : maps) {
-            map.getFabledAttributeBonuses().forEach((stat, fn) ->
-                    grouped.computeIfAbsent(stat.getId(), key -> new ArrayList<>()).add(fn));
-        }
-        Map<String, Double> desired = new HashMap<>();
-        grouped.forEach((id, functions) -> {
-            double amount = BonusCalculator.SIMPLE_BONUS.apply(0D, functions);
-            if (Double.isFinite(amount) && amount != 0D) desired.put(id, amount);
-        });
-        List<UUID> remove = new ArrayList<>();
-        data.getAttributesModifiers().forEach((id, modifiers) -> {
-            for (PlayerAttributeModifier modifier : modifiers) {
-                if (!modifier.getName().startsWith("divinity:set-bonus:")) continue;
-                Double amount = desired.get(id);
-                if (amount != null && modifier.getName().equals("divinity:set-bonus:" + id)
-                        && Double.compare(amount, modifier.getAmount()) == 0) {
-                    desired.remove(id);
-                } else {
-                    remove.add(modifier.getUUID());
+
+        Set<String> active = new HashSet<>();
+        boolean changed = false;
+        for (Map.Entry<ItemLoreStat<?>, List<BiFunction<Boolean, Double, Double>>> entry : bonuses.entrySet()) {
+            if (!(entry.getKey() instanceof FabledAttribute)) continue;
+            String id = entry.getKey().getId();
+            active.add(id);
+            List<PlayerAttributeModifier> remaining = new ArrayList<>();
+            for (PlayerAttributeModifier modifier : data.getAttributeModifiers(id)) {
+                if (modifier.getName().startsWith(SET_BONUS_PREFIX)) remaining.add(modifier);
+            }
+            double flat = 0D;
+            for (BiFunction<Boolean, Double, Double> function : entry.getValue()) {
+                flat = function.apply(false, flat);
+                double multiplier = 1D + function.apply(true, 0D) / 100D;
+                if (Double.isFinite(multiplier) && multiplier != 1D) {
+                    changed |= ensureSetModifier(data, id, remaining, Operation.MULTIPLY_PERCENTAGE, multiplier);
                 }
             }
-        });
-        for (UUID uuid : remove) data.removeAttributeModifier(uuid, false);
-        desired.forEach((id, amount) -> data.addAttributeModifier(id,
-                new PlayerAttributeModifier("divinity:set-bonus:" + id, amount, Operation.ADD_NUMBER, false), false));
-        if (!remove.isEmpty() || !desired.isEmpty()) data.updatePlayerStat(player);
+            if (Double.isFinite(flat) && flat != 0D) {
+                changed |= ensureSetModifier(data, id, remaining, Operation.ADD_NUMBER, flat);
+            }
+            for (PlayerAttributeModifier modifier : remaining) {
+                data.removeAttributeModifier(modifier.getUUID(), false);
+                changed = true;
+            }
+        }
+        // Fabled exposes live lists; copy before removing obsolete modifiers through its API.
+        for (String id : new ArrayList<>(data.getAttributesModifiers().keySet())) {
+            if (active.contains(id)) continue;
+            for (PlayerAttributeModifier modifier : new ArrayList<>(data.getAttributeModifiers(id))) {
+                if (!modifier.getName().startsWith(SET_BONUS_PREFIX)) continue;
+                data.removeAttributeModifier(modifier.getUUID(), false);
+                changed = true;
+            }
+        }
+        if (changed) data.updatePlayerStat(player);
+    }
+
+    private boolean ensureSetModifier(PlayerData data, String id, List<PlayerAttributeModifier> remaining,
+                                      Operation operation, double amount) {
+        String name = SET_BONUS_PREFIX + id;
+        Iterator<PlayerAttributeModifier> iterator = remaining.iterator();
+        while (iterator.hasNext()) {
+            PlayerAttributeModifier modifier = iterator.next();
+            if (modifier.getName().equals(name) && modifier.getOperation() == operation
+                    && Double.compare(modifier.getAmount(), amount) == 0) {
+                iterator.remove();
+                return false;
+            }
+        }
+        data.addAttributeModifier(id, new PlayerAttributeModifier(name, amount, operation, false), false);
+        return true;
     }
 
     public boolean isFabledLoaded() {
@@ -95,7 +123,7 @@ public class FabledHook extends NHook<Divinity> implements HookLevel, HookClass 
 
     @Override
     public void shutdown() {
-        for (Player player : Bukkit.getOnlinePlayers()) updateSetAttributes(player, Collections.emptyList());
+        for (Player player : Bukkit.getOnlinePlayers()) updateSetAttributes(player, Collections.emptyMap());
         this.unregisterListeners();
     }
 
