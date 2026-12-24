@@ -29,6 +29,19 @@ public abstract class DuplicableItemLoreStat<Z> extends ItemLoreStat<Z> {
             @NotNull PersistentDataType<?, Z> dataType
     ) {
         super(id, name, format, placeholder, uniqueTag, dataType);
+        if (endsWithDigit(id)) {
+            throw new IllegalArgumentException("Stat id '" + id + "' must not end with a digit: its first value "
+                    + "would be stored under the same key as instance " + id.charAt(id.length() - 1) + "0 of '"
+                    + id.substring(0, id.length() - 1) + "'");
+        }
+    }
+
+    /**
+     * Instances are stored under the stat id followed by an index, so an id that ends in a digit
+     * cannot be told apart from another stat's instance (e.g. {@code fire2} vs {@code fire}).
+     */
+    public static boolean endsWithDigit(@NotNull String id) {
+        return !id.isEmpty() && Character.isDigit(id.charAt(id.length() - 1));
     }
 
     @NotNull
@@ -152,6 +165,38 @@ public abstract class DuplicableItemLoreStat<Z> extends ItemLoreStat<Z> {
         return item;
     }
 
+    /**
+     * Whether a container key holds one of this stat's values: one of its base keys, optionally
+     * followed by an instance index, and of this stat's data type. A plain prefix check would also
+     * accept the keys of another stat whose id merely starts with this stat's id, such as
+     * {@code armor} and {@code armor_toughness}.
+     * <p>
+     * Ids that end in a digit (like {@code fire2} next to {@code fire}) can't be told apart by this
+     * format, which is why the constructor rejects them.
+     */
+    private boolean isOwnKey(@NotNull NamespacedKey candidate, @NotNull PersistentDataContainer container) {
+        String name = candidate.toString();
+        for (NamespacedKey key : this.keys) {
+            String base = key.toString();
+            if (!name.startsWith(base)) continue;
+
+            String suffix = name.substring(base.length());
+            if (!suffix.isEmpty() && !isIndex(suffix)) continue;
+            if (container.has(candidate, this.dataType)) return true;
+        }
+        return false;
+    }
+
+    // Indices are written without leading zeros and stay small, so anything else is not one of ours
+    private static boolean isIndex(@NotNull String text) {
+        if (text.length() > 3 || (text.length() > 1 && text.charAt(0) == '0')) return false;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c < '0' || c > '9') return false;
+        }
+        return true;
+    }
+
     // Reorder index values of current Item Stat.
     // When current Item Stat got removed from the item,
     // current stat keys on item will missing removed index (like 1,2,3,4 -> 1,2,4)
@@ -163,13 +208,7 @@ public abstract class DuplicableItemLoreStat<Z> extends ItemLoreStat<Z> {
         List<Z>                 valuesLeft = new ArrayList<>();
 
         container.getKeys().stream()
-                .filter(namespacedKey -> {
-                    for (NamespacedKey key : this.keys) {
-                        if (namespacedKey.toString().startsWith(key.toString()) && container.has(namespacedKey,
-                                this.dataType)) return true;
-                    }
-                    return false;
-                }).forEach(namespacedKey -> {
+                .filter(namespacedKey -> this.isOwnKey(namespacedKey, container)).forEach(namespacedKey -> {
                     @Nullable Z val = container.get(namespacedKey, this.dataType);
                     if (val != null) {
                         valuesLeft.add(val);
@@ -207,13 +246,7 @@ public abstract class DuplicableItemLoreStat<Z> extends ItemLoreStat<Z> {
         if (meta == null) return List.of();
         PersistentDataContainer container = meta.getPersistentDataContainer();
         return container.getKeys().stream()
-                .filter(namespacedKey -> {
-                    for (NamespacedKey key : this.keys) {
-                        if (namespacedKey.toString().startsWith(key.toString()) && container.has(namespacedKey,
-                                this.dataType)) return true;
-                    }
-                    return false;
-                })
+                .filter(namespacedKey -> this.isOwnKey(namespacedKey, container))
                 .map(key -> container.get(key, dataType))
                 .filter(Objects::nonNull)
                 .collect(Collectors.toList());
@@ -227,13 +260,7 @@ public abstract class DuplicableItemLoreStat<Z> extends ItemLoreStat<Z> {
         if (meta == null) return 0;
         PersistentDataContainer container = meta.getPersistentDataContainer();
         return (int) container.getKeys().stream()
-                .filter(namespacedKey -> {
-                    for (NamespacedKey key : this.keys) {
-                        if (namespacedKey.toString().startsWith(key.toString()) && container.has(namespacedKey,
-                                this.dataType)) return true;
-                    }
-                    return false;
-                }).count();
+                .filter(namespacedKey -> this.isOwnKey(namespacedKey, container)).count();
     }
 
     public final int getLoreIndex(@NotNull ItemStack item, int index) {
