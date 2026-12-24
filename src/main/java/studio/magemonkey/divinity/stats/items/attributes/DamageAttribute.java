@@ -17,6 +17,7 @@ import studio.magemonkey.codex.util.*;
 import studio.magemonkey.codex.util.actions.ActionManipulator;
 import studio.magemonkey.codex.util.constants.JStrings;
 import studio.magemonkey.divinity.Divinity;
+import studio.magemonkey.divinity.stats.items.attributes.api.StatSign;
 import studio.magemonkey.divinity.config.EngineCfg;
 import studio.magemonkey.divinity.modules.list.gems.GemManager;
 import studio.magemonkey.divinity.modules.list.gems.GemManager.Gem;
@@ -35,6 +36,20 @@ import java.util.Map.Entry;
 import java.util.function.BiFunction;
 
 public class DamageAttribute extends DuplicableItemLoreStat<StatBonus> implements DynamicStat<StatBonus> {
+
+    private StatSign minSigns = StatSign.DEFAULT;
+    private StatSign maxSigns = StatSign.DEFAULT;
+
+    public void setSigns(StatSign minSigns, StatSign maxSigns) {
+        this.minSigns = minSigns;
+        this.maxSigns = maxSigns;
+    }
+
+    private String formatSigned(double value, StatSign signs) {
+        String sign = signs.get(value);
+        String formatted = StatSign.format(value, sign);
+        return "default".equals(sign) ? withSign(value, formatted) : formatted;
+    }
 
     private final ActionManipulator   actionEngine;
     private final Set<String>         attachedDamageCauses;
@@ -280,7 +295,7 @@ public class DamageAttribute extends DuplicableItemLoreStat<StatBonus> implement
         double[] array = value.getValue();
         String   sVal;
         if (array.length == 1) {
-            sVal = withSign(array[0], NumberUT.format(array[0]));
+            sVal = formatSigned(array[0], minSigns);
             if (value.isPercent()) {
                 sVal += EngineCfg.LORE_CHAR_PERCENT;
             } else if (value.isBaseStat()) {
@@ -289,8 +304,8 @@ public class DamageAttribute extends DuplicableItemLoreStat<StatBonus> implement
             }
             sVal = EngineCfg.LORE_STYLE_DAMAGE_FORMAT_SINGLE.replace("%value%", sVal);
         } else {
-            String sMin = withSign(array[0], NumberUT.format(array[0]));
-            String sMax = withSign(array[1], NumberUT.format(array[1]));
+            String sMin = formatSigned(array[0], minSigns);
+            String sMax = formatSigned(array[1], maxSigns);
             if (value.isBaseStat()) { // Apply refines
                 RefineManager refine = Divinity.getInstance().getModuleCache().getRefineManager();
                 if (refine != null) {

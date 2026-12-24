@@ -11,10 +11,10 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import studio.magemonkey.codex.compat.VersionManager;
 import studio.magemonkey.codex.util.ItemUT;
-import studio.magemonkey.codex.util.NumberUT;
 import studio.magemonkey.codex.util.StringUT;
 import studio.magemonkey.codex.util.constants.JStrings;
 import studio.magemonkey.divinity.Divinity;
+import studio.magemonkey.divinity.stats.items.attributes.api.StatSign;
 import studio.magemonkey.divinity.config.EngineCfg;
 import studio.magemonkey.divinity.modules.list.gems.GemManager;
 import studio.magemonkey.divinity.modules.list.gems.GemManager.Gem;
@@ -35,6 +35,10 @@ import java.util.Set;
 import java.util.function.BiFunction;
 
 public class DefenseAttribute extends DuplicableItemLoreStat<StatBonus> implements DynamicStat<StatBonus> {
+
+    private StatSign signs = StatSign.DEFAULT;
+
+    public void setSigns(StatSign signs) { this.signs = signs; }
 
     private final Set<String> blockDamageType;
 
@@ -169,7 +173,8 @@ public class DefenseAttribute extends DuplicableItemLoreStat<StatBonus> implemen
     @Override
     @NotNull
     public String formatValue(@NotNull ItemStack item, @NotNull StatBonus statBonus) {
-        String sVal = NumberUT.format(statBonus.getValue()[0]);
+        double val = statBonus.getValue()[0];
+        String sVal = StatSign.format(val, signs.get(val));
         if (statBonus.isPercent()) {
             sVal += EngineCfg.LORE_CHAR_PERCENT;
         } else if (statBonus.isBaseStat()) {
