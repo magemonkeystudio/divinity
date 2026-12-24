@@ -13,6 +13,7 @@ import studio.magemonkey.codex.util.actions.ActionManipulator;
 import studio.magemonkey.codex.util.constants.JStrings;
 import studio.magemonkey.divinity.Divinity;
 import studio.magemonkey.divinity.stats.items.ItemStats;
+import studio.magemonkey.divinity.stats.items.api.DuplicableItemLoreStat;
 import studio.magemonkey.divinity.stats.items.attributes.*;
 import studio.magemonkey.divinity.stats.items.attributes.api.SimpleStat;
 import studio.magemonkey.divinity.stats.items.attributes.api.TypedStat;
@@ -87,6 +88,10 @@ public class Config extends IConfigTemplate {
         }
 
         for (String dmgId : cfg.getSection("")) {
+            if (DuplicableItemLoreStat.endsWithDigit(dmgId)) {
+                plugin.error("Invalid damage type id '" + dmgId + "': ids must not end with a digit, so it was not loaded. Rename it; items that already use the old id are not migrated.");
+                continue;
+            }
             String path = dmgId + ".";
 
             int               dmgPriority = cfg.getInt(path + "priority");
@@ -148,6 +153,10 @@ public class Config extends IConfigTemplate {
         }
 
         for (String defId : cfg.getSection("")) {
+            if (DuplicableItemLoreStat.endsWithDigit(defId)) {
+                plugin.error("Invalid defense type id '" + defId + "': ids must not end with a digit, so it was not loaded. Rename it; items that already use the old id are not migrated.");
+                continue;
+            }
             String path = defId + ".";
 
             cfg.addMissing(path + "protection-factor", 0.25D);
@@ -375,6 +384,10 @@ public class Config extends IConfigTemplate {
             String path = type.name() + ".";
 
             for (String catId : cfg.getSection(path + "categories")) {
+                if (DuplicableItemLoreStat.endsWithDigit(catId)) {
+                    plugin.error("Invalid socket category id '" + catId + "': ids must not end with a digit, so it was not loaded. Rename it; items that already use the old id are not migrated.");
+                    continue;
+                }
                 String path2             = path + "categories." + catId + ".";
                 String catTierId         = cfg.getString(path2 + "tier", JStrings.DEFAULT);
                 String catName           = cfg.getString(path2 + "name", catId);
