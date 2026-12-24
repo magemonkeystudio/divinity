@@ -264,6 +264,10 @@ public class Config extends IConfigTemplate {
 
     private void registerCustomStat(String group, String key, org.bukkit.configuration.ConfigurationSection y) {
         String id = "custom_" + key.toLowerCase(Locale.ROOT);
+        if (DuplicableItemLoreStat.endsWithDigit(id)) {
+            plugin.error("Invalid custom stat id '" + id + "': ids must not end with a digit, so it was not loaded. Rename it; items that already use the old id are not migrated.");
+            return;
+        }
         if (!id.matches("[a-z0-9_]+") || ItemStats.getCustomStat(id) != null || !y.getBoolean(key+".enabled", true)) return;
         ItemStats.registerCustom(group, new studio.magemonkey.divinity.stats.items.attributes.api.CustomStat(id,
                 y.getString(key+".name", key), y.getString(key+".format", "&f%name% %value%"),
@@ -290,6 +294,7 @@ public class Config extends IConfigTemplate {
 
     public void createCustomStat(String group, String key, String displayName) {
         if (!group.matches("[a-z0-9_]+") || !key.matches("[a-z0-9_]+") || !ItemStats.getCustomGroups().containsKey(group)
+                || DuplicableItemLoreStat.endsWithDigit(key)
                 || ItemStats.getAttribute("custom_" + key) != null) throw new IllegalArgumentException();
         java.io.File dir = new java.io.File(plugin.getDataFolder(), "item_stats_custom");
         java.io.File[] files = dir.listFiles((d, n) -> n.endsWith(".yml"));
