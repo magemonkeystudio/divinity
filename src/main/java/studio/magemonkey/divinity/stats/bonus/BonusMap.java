@@ -25,6 +25,8 @@ public class BonusMap {
 
     private final Map<ItemLoreStat<?>, BiFunction<Boolean, Double, Double>> bonus;
 
+    private final Map<String, Integer> skills = new HashMap<>();
+
     public BonusMap() {
         this.bonus = new HashMap<>();
     }
@@ -98,6 +100,20 @@ public class BonusMap {
     @Nullable
     public BiFunction<Boolean, Double, Double> getBonus(@NotNull ItemLoreStat<?> stat) {
         return this.bonus.getOrDefault(stat, null);
+    }
+
+    @NotNull
+    public Map<String, Integer> getSkills() {
+        return this.skills;
+    }
+
+    public void loadSkills(@NotNull JYML cfg, @NotNull String path) {
+        for (String id : cfg.getSection(path)) {
+            int level = cfg.getInt(path + "." + id);
+            if (level > 0) {
+                this.skills.merge(id.toLowerCase(java.util.Locale.ROOT), level, Math::max);
+            }
+        }
     }
 
     public void loadStats(@NotNull JYML cfg, @NotNull String path) {

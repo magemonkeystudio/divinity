@@ -16,6 +16,9 @@ import studio.magemonkey.codex.hooks.HookState;
 import studio.magemonkey.codex.hooks.NHook;
 import studio.magemonkey.codex.util.StringUT;
 import studio.magemonkey.divinity.Divinity;
+import studio.magemonkey.divinity.api.event.EntityStatsBonusUpdateEvent;
+import studio.magemonkey.divinity.modules.list.sets.SetManager;
+import studio.magemonkey.divinity.stats.bonus.BonusMap;
 import studio.magemonkey.divinity.config.EngineCfg;
 import studio.magemonkey.divinity.hooks.HookClass;
 import studio.magemonkey.divinity.hooks.HookLevel;
@@ -246,6 +249,13 @@ public class FabledHook extends NHook<Divinity> implements HookLevel, HookClass 
         return itemStack;
     }
 
+    @EventHandler
+    public void onStatsBonusUpdate(EntityStatsBonusUpdateEvent event) {
+        if (event.getEntity() instanceof Player) {
+            updateSkills((Player) event.getEntity());
+        }
+    }
+
     public void updateSkills(Player player) {
         new BukkitRunnable() {
             @Override
@@ -254,7 +264,7 @@ public class FabledHook extends NHook<Divinity> implements HookLevel, HookClass 
                 // moved to the cast slot and no longer points at the item that grants the skills.
                 // Skip the update so those skills stay castable, they are re-synced when casting ends.
                 PlayerData playerData = Fabled.getData(player);
-                if (playerData != null && playerData.getTextCastingData().isCasting()) return;
+                if (!player.isOnline() || playerData == null || playerData.getTextCastingData().isCasting()) return;
 
                 Map<String, Integer> skills    = new HashMap<>();
                 PlayerInventory      inventory = player.getInventory();
@@ -271,8 +281,14 @@ public class FabledHook extends NHook<Divinity> implements HookLevel, HookClass 
                         }
                     }
                 }
+                SetManager sets = plugin.getModuleCache().getSetManager();
+                if (sets != null && !player.isDead()) {
+                    for (BonusMap bonus : sets.getActiveSetBonuses(player)) {
+                        bonus.getSkills().forEach((id, level) -> skills.merge(id, level, Math::max));
+                    }
+                }
                 Set<PlayerData.ExternallyAddedSkill> prevSkills =
-                        new HashSet<>(Fabled.getData(player).getExternallyAddedSkills());
+                        new HashSet<>(playerData.getExternallyAddedSkills());
                 for (PlayerData.ExternallyAddedSkill prevSkill : prevSkills) {
                     if (!prevSkill.getKey().equals(AbilityGenerator.ABILITY_KEY)) {
                         continue;
