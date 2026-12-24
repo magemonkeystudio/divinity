@@ -21,6 +21,8 @@ import studio.magemonkey.codex.api.meta.NBTAttribute;
 import studio.magemonkey.codex.compat.Compat;
 import studio.magemonkey.codex.compat.VersionManager;
 import studio.magemonkey.codex.hooks.Hooks;
+import studio.magemonkey.divinity.hooks.EHook;
+import studio.magemonkey.divinity.hooks.external.FabledHook;
 import studio.magemonkey.codex.util.EntityUT;
 import studio.magemonkey.codex.util.ItemUT;
 import studio.magemonkey.codex.util.NamespaceResolver;
@@ -570,6 +572,14 @@ public class EntityStats {
         return bonuses;
     }
 
+    private void updateFabledBonuses() {
+        if (!this.isPlayer()) return;
+        Object hook = plugin.getHook(EHook.SKILL_API);
+        if (hook instanceof FabledHook) {
+            ((FabledHook) hook).updateSetAttributes(this.player, this.bonuses);
+        }
+    }
+
     private void updateBonus() {
         this.bonuses.clear();
         this.bonusMaps.clear();
@@ -588,6 +598,7 @@ public class EntityStats {
 
         // Apply AttributeModifiers for bonus stats
         this.updateBonusAttributes();
+        this.updateFabledBonuses();
 
         double maxHealth = EntityStats.getEntityMaxHealth(this.entity);
         if (this.entity.getHealth() > maxHealth) {
