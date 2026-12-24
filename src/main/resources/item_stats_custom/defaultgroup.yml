@@ -1,0 +1,9 @@
+group-name: '&eDefault Group'
+
+health:
+  enabled: true
+  name: 'Health'
+  format: '&f%name% %value%'
+  capacity: -1
+  percent: false
+  can-be-negative: true

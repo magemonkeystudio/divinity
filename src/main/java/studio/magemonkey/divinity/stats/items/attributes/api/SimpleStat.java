@@ -61,6 +61,13 @@ public class SimpleStat extends DuplicableItemLoreStat<StatBonus> implements Typ
         this.keys.add(NamespacedKey.fromString("quantumrpg:qrpg_item_stat_" + this.getId()));
     }
 
+    protected SimpleStat(String id, String name, String format, double cap) {
+        super(id, name, format, "%" + id.toUpperCase(java.util.Locale.ROOT) + "%",
+                ItemTags.TAG_ITEM_STAT, StatBonus.DATA_TYPE);
+        this.cap = cap;
+        ItemStats.registerDynamicStat(this);
+    }
+
     @Override
     @NotNull
     public Class<StatBonus> getParameterClass() {

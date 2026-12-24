@@ -42,8 +42,19 @@ public class TypedStatGenerator extends AbstractAttributeGenerator {
 
         this.minAmount = cfg.getInt(path + "minimum");
         this.maxAmount = cfg.getInt(path + "maximum");
-        this.loreFormat = loadLoreFormat(cfg, path + "lore-format",
-                attributesAll.stream().map(att -> ((ItemLoreStat<?>) att).getPlaceholder()).collect(Collectors.toList()));
+        List<String> placeholders = attributesAll.stream()
+                .map(att -> ((ItemLoreStat<?>) att).getPlaceholder())
+                .collect(Collectors.toList());
+
+        if (path.startsWith("generator.custom-stats.")) {
+            List<String> raw = new ArrayList<>(cfg.getStringList(path + "lore-format"));
+            if (raw.removeIf(line -> line.matches("%CUSTOM_[A-Z0-9_]+%")
+                    && !placeholders.contains(line))) {
+                cfg.set(path + "lore-format", raw);
+            }
+        }
+
+        this.loreFormat = loadLoreFormat(cfg, path + "lore-format", placeholders);
         this.attributes = new HashMap<>();
 
         attributesAll.forEach(att -> {

@@ -103,9 +103,8 @@ public class BonusMap {
     public void loadStats(@NotNull JYML cfg, @NotNull String path) {
         for (String id : cfg.getSection(path)) {
             SimpleStat.Type dt = TypedStat.Type.getByName(id);
-            if (dt == null) continue;
-
-            ItemLoreStat<?> mainStat = (ItemLoreStat<?>) ItemStats.getStat(dt);
+            ItemLoreStat<?> mainStat = (ItemLoreStat<?>) (dt == null ? ItemStats.getCustomStat(id) : ItemStats.getStat(dt));
+            if (dt == null && mainStat == null) continue;
 
             String sVal = cfg.getString(path + "." + id);
             if (sVal == null) continue;
