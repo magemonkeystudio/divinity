@@ -102,6 +102,9 @@ public class RequirementsGUI extends AbstractEditorGUI {
                     continue;
                 }
 
+                // Extended class requirements are edited in ClassRequirementsGUI
+                if (requirementsSection.isConfigurationSection(key)) continue;
+
                 String requirement = requirementsSection.getString(key);
                 if (requirement == null || requirement.isEmpty()) {
                     continue;
@@ -114,7 +117,14 @@ public class RequirementsGUI extends AbstractEditorGUI {
     }
 
     protected void setRequirements(TreeMap<Integer, String> requirements) {
-        itemGenerator.getConfig().remove(this.path);
+        ConfigurationSection current = itemGenerator.getConfig().getConfigurationSection(this.path);
+        if (current != null) {
+            for (String key : current.getKeys(false)) {
+                if (!current.isConfigurationSection(key)) {
+                    itemGenerator.getConfig().set(this.path + '.' + key, null);
+                }
+            }
+        }
         for (Map.Entry<Integer, String> entry : requirements.entrySet()) {
             itemGenerator.getConfig().set(this.path + '.' + entry.getKey(), entry.getValue());
         }
