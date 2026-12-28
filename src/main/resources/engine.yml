@@ -196,6 +196,13 @@ lore:
                 separator: '&7/'
                 color: '&f'
                 newline: '&r  '
+                entry: '%class%%level%%subclasses%'
+                single: '%min%+'
+                range: '%min%-%max%'
+                subclasses: ' (+subclasses)'
+                and: ' &7AND &f'
+                or: ' &7OR &f'
+                invalid: 'Invalid class requirements'
           banned-class:
             enabled: true
             name: 'Banned Player Class'

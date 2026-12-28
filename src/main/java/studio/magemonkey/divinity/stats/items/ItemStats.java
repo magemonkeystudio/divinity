@@ -19,6 +19,7 @@ import studio.magemonkey.codex.compat.VersionManager;
 import studio.magemonkey.codex.core.Version;
 import studio.magemonkey.codex.modules.IModule;
 import studio.magemonkey.codex.util.DataUT;
+import studio.magemonkey.divinity.stats.items.requirements.user.ClassRequirement;
 import studio.magemonkey.divinity.Divinity;
 import studio.magemonkey.divinity.config.EngineCfg;
 import studio.magemonkey.divinity.modules.api.QModuleDrop;
@@ -358,6 +359,11 @@ public class ItemStats {
     public static void updateVanillaAttributes(@NotNull ItemStack item, @Nullable Player player) {
         if (EngineCfg.VANILLA_ONLY_ITEM_STATS) return;
 
+        if (!ClassRequirement.allowsExtended(player, item)) {
+            removeAttributes(item);
+            return;
+        }
+
         addAttribute(item, player, NBTAttribute.MAX_HEALTH, getStat(item, player, TypedStat.Type.MAX_HEALTH));
         addAttribute(item, player, NBTAttribute.MOVEMENT_SPEED, getStat(item, player, TypedStat.Type.MOVEMENT_SPEED));
         addAttribute(item, player, NBTAttribute.ATTACK_SPEED, getStat(item, player, TypedStat.Type.ATTACK_SPEED));
@@ -396,6 +402,41 @@ public class ItemStats {
 
         im.addItemFlags(ItemFlag.HIDE_ATTRIBUTES, ItemFlag.HIDE_ENCHANTS);
         item.setItemMeta(im);
+    }
+
+    /** Removes the modifiers added by {@link #addAttribute}, leaving those of other sources. */
+    private static void removeAttributes(@NotNull ItemStack item) {
+        ItemMeta meta = item.getItemMeta();
+        if (meta == null) return;
+
+        boolean changed = false;
+        for (NBTAttribute att : NBTAttribute.values()) {
+            Attribute attribute = att.getAttribute();
+            if (attribute == null || !meta.hasAttributeModifiers()) continue;
+            Collection<AttributeModifier> modifiers = meta.getAttributeModifiers(attribute);
+            if (modifiers == null) continue;
+            for (AttributeModifier modifier : new ArrayList<>(modifiers)) {
+                for (EquipmentSlot slot : EquipmentSlot.values()) {
+                    UUID uuid = att.getUUID(slot);
+                    if (uuid == null) continue;
+                    boolean owned;
+                    try {
+                        owned = uuid.equals(modifier.getUniqueId());
+                    } catch (Exception ex) {
+                        owned = false;
+                    }
+                    if (!owned) {
+                        String key = VersionManager.getCompat().getAttributeKey(modifier);
+                        owned = uuid.toString().equals(key) || ("minecraft:" + uuid).equals(key);
+                    }
+                    if (owned) {
+                        changed |= meta.removeAttributeModifier(attribute, modifier);
+                        break;
+                    }
+                }
+            }
+        }
+        if (changed) item.setItemMeta(meta);
     }
 
     private static void addAttribute(@NotNull ItemStack item,

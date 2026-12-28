@@ -30,6 +30,14 @@ import studio.magemonkey.divinity.stats.items.attributes.FabledAttribute;
 import studio.magemonkey.divinity.stats.items.attributes.api.TypedStat;
 import studio.magemonkey.divinity.stats.items.attributes.stats.DurabilityStat;
 import studio.magemonkey.fabled.Fabled;
+import studio.magemonkey.divinity.stats.items.requirements.ItemRequirements;
+import studio.magemonkey.divinity.stats.items.requirements.user.ClassRequirement;
+import studio.magemonkey.fabled.api.classes.FabledClass;
+import studio.magemonkey.fabled.api.event.PlayerAccountChangeEvent;
+import studio.magemonkey.fabled.api.event.PlayerClassChangeEvent;
+import studio.magemonkey.fabled.api.event.PlayerLevelDownEvent;
+import studio.magemonkey.fabled.api.event.PlayerLevelUpEvent;
+import studio.magemonkey.fabled.api.player.PlayerClass;
 import studio.magemonkey.fabled.api.DefaultCombatProtection;
 import studio.magemonkey.fabled.api.enums.ExpSource;
 import studio.magemonkey.fabled.api.event.DynamicTriggerEvent;
@@ -151,6 +159,77 @@ public class FabledHook extends NHook<Divinity> implements HookLevel, HookClass 
         } else {
             return "";
         }
+    }
+
+    /** Level of the player in the given class, or -1 if the player does not have it. */
+    public int getClassLevel(@NotNull Player player, @NotNull String name, boolean subclasses) {
+        FabledClass fabledClass = Fabled.getClass(name);
+        if (fabledClass == null || !Fabled.hasPlayerData(player)) return -1;
+
+        PlayerData data = Fabled.getData(player);
+        if (data == null || (subclasses ? !data.isClass(fabledClass) : !data.isExactClass(fabledClass))) return -1;
+
+        PlayerClass playerClass = data.getClass(fabledClass.getGroup());
+        return playerClass == null ? -1 : playerClass.getLevel();
+    }
+
+    /** The configured display text is never used as the class identifier. */
+    public String getClassDisplayName(String name) {
+        FabledClass fabledClass = Fabled.getClass(name);
+        if (fabledClass == null) return name;
+        String display = StringUT.colorOff(fabledClass.getPrefix());
+        return display.isBlank() ? fabledClass.getName() : display;
+    }
+
+    /** Class names mapped to their icons, for the item generator editor. */
+    @NotNull
+    public Map<String, ItemStack> getClassIcons() {
+        Map<String, ItemStack> classes = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        Fabled.getClasses().values().forEach(c -> classes.put(c.getName(), c.getIcon()));
+        return classes;
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onRequirementClassChange(PlayerClassChangeEvent event) {
+        refreshClassRequirements(event.getPlayerData().getPlayer());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onRequirementLevelUp(PlayerLevelUpEvent event) {
+        refreshClassRequirements(event.getPlayerData().getPlayer());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onRequirementLevelDown(PlayerLevelDownEvent event) {
+        refreshClassRequirements(event.getPlayerData().getPlayer());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onRequirementAccountChange(PlayerAccountChangeEvent event) {
+        refreshClassRequirements(event.getAccountData().getPlayer());
+    }
+
+    /** Applies or removes what items with an extended class requirement give to the player. */
+    private void refreshClassRequirements(Player player) {
+        if (player == null || EngineCfg.VANILLA_ONLY_ENTITY_STATS) return;
+        Bukkit.getScheduler().runTask(this.plugin, () -> {
+            ClassRequirement requirement = ItemRequirements.getUserRequirement(ClassRequirement.class);
+            if (requirement == null || !player.isOnline()) return;
+
+            boolean         found     = false;
+            PlayerInventory inventory = player.getInventory();
+            for (int slot = 0; slot < inventory.getSize(); slot++) {
+                ItemStack item = inventory.getItem(slot);
+                if (!ClassRequirement.isExtended(item)) continue;
+
+                ItemStack updated = item.clone();
+                ItemStats.updateVanillaAttributes(updated, player);
+                requirement.updateItem(player, updated);
+                if (!updated.equals(item)) inventory.setItem(slot, updated);
+                found = true;
+            }
+            if (found) EntityStats.get(player).updateAll();
+        });
     }
 
     @EventHandler
@@ -338,7 +417,7 @@ public class FabledHook extends NHook<Divinity> implements HookLevel, HookClass 
                 PlayerInventory      inventory = player.getInventory();
                 for (int i : new int[]{inventory.getHeldItemSlot(), 36, 37, 38, 39, 40}) {
                     ItemStack item = inventory.getItem(i);
-                    if (item == null) continue;
+                    if (item == null || !ClassRequirement.allowsExtended(player, item)) continue;
 
                     AbilityGenerator.updateNamespace(item);
                     for (Map.Entry<String, AbilityGenerator.AbilityInfo> entry : AbilityGenerator.getAbilities(item).entrySet()) {

@@ -500,13 +500,9 @@ public class ItemGeneratorManager extends QModuleDrop<GeneratorItem> {
                     int itemLvl = StringUT.getInteger(sLvl, -1);
                     if (itemLvl <= 0) continue;
 
-                    String reqRaw = cfg.getString(path + "class." + sLvl, "");
-
-                    this.reqUserClass.put(itemLvl,
-                            Arrays.stream(reqRaw.split(","))
-                                    .filter(s -> !s.isBlank())
-                                    .collect(Collectors.toList())
-                                    .toArray(new String[]{}));
+                    this.reqUserClass.put(itemLvl, Arrays.stream(ClassRequirement.readConfig(cfg, path + "class." + sLvl))
+                            .filter(value -> !value.isBlank())
+                            .toArray(String[]::new));
                 }
             }
             if (ItemRequirements.isRegisteredUser(BannedClassRequirement.class)) {

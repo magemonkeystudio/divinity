@@ -68,9 +68,10 @@ public class UsableItem extends LimitedItem {
                 sLvl = (String) var5.next();
                 lvl = StringUT.getInteger(sLvl, -1);
                 if (lvl > 0) {
-                    reqRaw = cfg.getString("user-requirements-by-level.class." + sLvl);
-                    if (reqRaw != null && !reqRaw.isEmpty()) {
-                        this.reqUserClass.put(lvl, reqRaw.split(","));
+                    String path = "user-requirements-by-level.class." + sLvl;
+                    reqRaw = cfg.getString(path);
+                    if (cfg.isConfigurationSection(path) || (reqRaw != null && !reqRaw.isEmpty())) {
+                        this.reqUserClass.put(lvl, ClassRequirement.readConfig(cfg, path));
                     }
                 }
             }
@@ -140,7 +141,7 @@ public class UsableItem extends LimitedItem {
 
     @Nullable
     protected final String[] getUserClassRequirement(int itemLvl) {
-        if (this.reqBannedUserClass == null) return null;
+        if (this.reqUserClass == null) return null;
         Entry<Integer, String[]> e = this.reqUserClass.floorEntry(itemLvl);
         return e == null ? null : e.getValue();
     }

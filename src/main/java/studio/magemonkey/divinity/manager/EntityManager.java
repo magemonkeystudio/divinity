@@ -28,6 +28,8 @@ import studio.magemonkey.divinity.stats.EntityStatsTask;
 import studio.magemonkey.divinity.stats.ProjectileStats;
 import studio.magemonkey.divinity.stats.items.ItemStats;
 import studio.magemonkey.divinity.stats.items.attributes.api.TypedStat;
+import studio.magemonkey.divinity.stats.items.requirements.user.ClassRequirement;
+import org.bukkit.inventory.PlayerInventory;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -162,6 +164,7 @@ public class EntityManager extends IListener<Divinity> {
         Runnable refresh = () -> {
             EntityStats stats = EntityStats.get(entity);
             if (changed) {
+                if (entity instanceof Player) updateClassEquipment((Player) entity);
                 stats.updateAll();
             } else {
                 stats.refreshAfterHit();
@@ -177,6 +180,18 @@ public class EntityManager extends IListener<Divinity> {
                 refresh.run();
             }
         }.runTask(Divinity.getInstance());
+    }
+
+    /** Refresh equipment that has the new requirement, without changing ordinary items. */
+    private static void updateClassEquipment(Player player) {
+        PlayerInventory inventory = player.getInventory();
+        for (int slot : new int[]{inventory.getHeldItemSlot(), 36, 37, 38, 39, 40}) {
+            ItemStack item = inventory.getItem(slot);
+            if (!ClassRequirement.isExtended(item)) continue;
+            ItemStack updated = item.clone();
+            ItemStats.updateVanillaAttributes(updated, player);
+            if (!updated.equals(item)) inventory.setItem(slot, updated);
+        }
     }
 
     private void updateVanillaItemAttributes(@NotNull LivingEntity entity) {

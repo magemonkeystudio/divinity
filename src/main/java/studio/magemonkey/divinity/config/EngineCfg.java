@@ -109,6 +109,13 @@ public class EngineCfg {
     public static String LORE_STYLE_REQ_USER_LVL_FORMAT_SINGLE;
     public static String LORE_STYLE_REQ_USER_LVL_FORMAT_RANGE;
 
+    public static String LORE_STYLE_REQ_USER_CLASS_FORMAT_ENTRY;
+    public static String LORE_STYLE_REQ_USER_CLASS_FORMAT_SINGLE;
+    public static String LORE_STYLE_REQ_USER_CLASS_FORMAT_RANGE;
+    public static String LORE_STYLE_REQ_USER_CLASS_FORMAT_SUBCLASSES;
+    public static String LORE_STYLE_REQ_USER_CLASS_FORMAT_AND;
+    public static String LORE_STYLE_REQ_USER_CLASS_FORMAT_OR;
+    public static String LORE_STYLE_REQ_USER_CLASS_FORMAT_INVALID;
     public static String LORE_STYLE_REQ_USER_CLASS_FORMAT_SEPAR;
     public static String LORE_STYLE_REQ_USER_CLASS_FORMAT_COLOR;
     public static int    LORE_STYLE_REQ_USER_CLASS_FORMAT_MAX;
@@ -337,6 +344,13 @@ public class EngineCfg {
         }
 
         path = "lore.stats.style.requirements.user.class.";
+        cfg.addMissing(path + "format.value.entry", "%class%%level%%subclasses%");
+        cfg.addMissing(path + "format.value.single", "%min%+");
+        cfg.addMissing(path + "format.value.range", "%min%-%max%");
+        cfg.addMissing(path + "format.value.subclasses", " (+subclasses)");
+        cfg.addMissing(path + "format.value.and", " &7AND &f");
+        cfg.addMissing(path + "format.value.or", " &7OR &f");
+        cfg.addMissing(path + "format.value.invalid", "Invalid class requirements");
         cfg.addMissing(path + "format.max-classes-per-line", -1);
         cfg.addMissing(path + "format.value.newline", "&7  ");
         if (cfg.getBoolean(path + "enabled")) {
@@ -350,6 +364,21 @@ public class EngineCfg {
             EngineCfg.LORE_STYLE_REQ_USER_CLASS_FORMAT_MAX = cfg.getInt(path + "format.max-classes-per-line", -1);
             EngineCfg.LORE_STYLE_REQ_USER_CLASS_FORMAT_NEWLINE =
                     StringUT.color(cfg.getString(path + "format.value.newline", "&7  "));
+
+            EngineCfg.LORE_STYLE_REQ_USER_CLASS_FORMAT_ENTRY =
+                    cfg.getString(path + "format.value.entry", "%class%%level%%subclasses%");
+            EngineCfg.LORE_STYLE_REQ_USER_CLASS_FORMAT_SINGLE =
+                    cfg.getString(path + "format.value.single", "%min%+");
+            EngineCfg.LORE_STYLE_REQ_USER_CLASS_FORMAT_RANGE =
+                    cfg.getString(path + "format.value.range", "%min%-%max%");
+            EngineCfg.LORE_STYLE_REQ_USER_CLASS_FORMAT_SUBCLASSES =
+                    cfg.getString(path + "format.value.subclasses", " (+subclasses)");
+            EngineCfg.LORE_STYLE_REQ_USER_CLASS_FORMAT_AND =
+                    cfg.getString(path + "format.value.and", " &7AND &f");
+            EngineCfg.LORE_STYLE_REQ_USER_CLASS_FORMAT_OR =
+                    cfg.getString(path + "format.value.or", " &7OR &f");
+            EngineCfg.LORE_STYLE_REQ_USER_CLASS_FORMAT_INVALID =
+                    cfg.getString(path + "format.value.invalid", "Invalid class requirements");
 
             ClassRequirement reqClass = new ClassRequirement(rName, rFormat);
             ItemRequirements.registerUserRequirement(reqClass);

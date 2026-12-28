@@ -3,6 +3,8 @@ package studio.magemonkey.divinity.modules.list.itemgenerator.editor.requirement
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import studio.magemonkey.codex.manager.api.menu.Slot;
+import studio.magemonkey.divinity.config.EngineCfg;
+import studio.magemonkey.divinity.hooks.external.FabledHook;
 import studio.magemonkey.divinity.modules.list.itemgenerator.editor.AbstractEditorGUI;
 import studio.magemonkey.divinity.modules.list.itemgenerator.editor.EditorGUI;
 
@@ -33,10 +35,13 @@ public class MainRequirementsGUI extends AbstractEditorGUI {
                 "&eModify")) {
             @Override
             public void onLeftClick() {
-                openSubMenu(new RequirementsGUI(player,
-                        itemGenerator,
-                        MainRequirementsGUI.ItemType.CLASS.getPath(),
-                        Material.BOW));
+                // Levels and subclasses are only known when Fabled provides the classes
+                openSubMenu(EngineCfg.HOOK_PLAYER_CLASS_PLUGIN instanceof FabledHook
+                        ? new ClassRequirementsGUI(player, itemGenerator)
+                        : new RequirementsGUI(player,
+                                itemGenerator,
+                                MainRequirementsGUI.ItemType.CLASS.getPath(),
+                                Material.BOW));
             }
         });
         setSlot(2, new Slot(createItem(Material.BARRIER,
