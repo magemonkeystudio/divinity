@@ -3,6 +3,7 @@ package studio.magemonkey.divinity.modules.list.itemgenerator.api;
 import org.jetbrains.annotations.NotNull;
 import studio.magemonkey.codex.config.api.JYML;
 import studio.magemonkey.codex.util.StringUT;
+import studio.magemonkey.codex.util.NumberUT;
 import studio.magemonkey.codex.util.random.Rnd;
 import studio.magemonkey.divinity.Divinity;
 import studio.magemonkey.divinity.modules.list.itemgenerator.ItemGeneratorManager.GeneratorItem;
@@ -86,6 +87,21 @@ public abstract class AbstractAttributeGenerator implements IAttributeGenerator 
         }
         if (changed) cfg.set(path, raw);
         return StringUT.color(new ArrayList<>(raw));
+    }
+
+    protected static double[] rollRange(double min, double max, DamageInformation values) {
+        double first = min;
+        double second = max;
+        if (!values.isFlatRange()) {
+            if (values.isRound()) {
+                first = rollInteger(min, max);
+                second = rollInteger(min, max);
+            } else {
+                first = NumberUT.round(Rnd.getDouble(min, max));
+                second = NumberUT.round(Rnd.getDouble(min, max));
+            }
+        }
+        return new double[]{Math.min(first, second), Math.max(first, second)};
     }
 
     /**

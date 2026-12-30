@@ -52,6 +52,10 @@ public class LevelRequirement extends DynamicUserRequirement<int[]> {
         int max       = value.length == 2 ? value[1] : min;
         int userLevel = EngineCfg.HOOK_PLAYER_LEVEL_PLUGIN.getLevel(player);
 
+        return matchesLevel(userLevel, min, max);
+    }
+
+    public static boolean matchesLevel(int userLevel, int min, int max) {
         return min == max ? (userLevel >= min) : (userLevel >= min && userLevel <= max);
     }
 

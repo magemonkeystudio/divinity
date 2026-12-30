@@ -598,6 +598,11 @@ public class EditorGUI extends AbstractEditorGUI {
                 openSubMenu(new UsesByLevelGUI(player, itemGenerator));
             }
         });
+        setSlot(39, new Slot(createItem(Material.PAPER, "&eCustom Stats", "&eModify")) {
+            @Override public void onLeftClick() {
+                openSubMenu(new studio.magemonkey.divinity.modules.list.itemgenerator.editor.stats.CustomGroupsGUI(player, itemGenerator));
+            }
+        });
         setSlot(40, new Slot(this.itemGenerator.getHandle().create(-1, -1, null)) {
             @Override
             public void onLeftClick() {

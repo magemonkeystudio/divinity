@@ -28,6 +28,7 @@ import studio.magemonkey.divinity.Divinity;
 import studio.magemonkey.divinity.api.DivinityAPI;
 import studio.magemonkey.divinity.config.EngineCfg;
 import studio.magemonkey.divinity.stats.items.ItemStats;
+import studio.magemonkey.divinity.stats.items.AttributeBindings;
 
 import java.util.Objects;
 
@@ -72,14 +73,14 @@ public class ItemUpdaterListener extends IListener<Divinity> {
         if (at instanceof Player) {
             Player player = (Player) at;
             for (ItemStack armor : player.getInventory().getArmorContents()) {
-                update(armor, player);
+                update(armor, player, false);
             }
         }
 
         if (damaged instanceof Player) {
             Player player = (Player) damaged;
             for (ItemStack armor : player.getInventory().getArmorContents()) {
-                update(armor, player);
+                update(armor, player, false);
             }
         }
     }
@@ -97,11 +98,16 @@ public class ItemUpdaterListener extends IListener<Divinity> {
     }
 
     public void update(ItemStack item, @Nullable Player player) {
+        update(item, player, true);
+    }
+
+    private void update(ItemStack item, @Nullable Player player, boolean refreshBindings) {
         if (item == null || item.getType() == Material.AIR) return;
 
         ItemType itemType = CodexEngine.get().getItemManager().getMainItemType(item);
         if (itemType == null || !itemType.getNamespace().equals("DIVINITY")) return;
 
+        if (refreshBindings && AttributeBindings.needsRefresh(item)) ItemStats.updateVanillaAttributes(item, player);
         NamespacedKey key   = NamespacedKey.fromString("rpgpro.fixed_damage");
         boolean       fixed = DataUT.getBooleanData(item, key);
         ItemMeta      meta  = item.getItemMeta();

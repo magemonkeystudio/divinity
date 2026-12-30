@@ -13,25 +13,44 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.jetbrains.annotations.NotNull;
 import studio.magemonkey.codex.hooks.HookState;
+import studio.magemonkey.codex.hooks.Hooks;
 import studio.magemonkey.codex.hooks.NHook;
 import studio.magemonkey.codex.util.StringUT;
 import studio.magemonkey.divinity.Divinity;
+import studio.magemonkey.divinity.api.event.EntityStatsBonusUpdateEvent;
+import studio.magemonkey.divinity.modules.list.sets.SetManager;
 import studio.magemonkey.divinity.config.EngineCfg;
 import studio.magemonkey.divinity.hooks.HookClass;
 import studio.magemonkey.divinity.hooks.HookLevel;
 import studio.magemonkey.divinity.modules.list.itemgenerator.generators.AbilityGenerator;
+import studio.magemonkey.divinity.stats.bonus.BonusMap;
+import studio.magemonkey.divinity.stats.bonus.BonusCalculator;
+import studio.magemonkey.divinity.stats.items.attributes.api.CustomStat;
 import studio.magemonkey.divinity.stats.EntityStats;
 import studio.magemonkey.divinity.stats.items.ItemStats;
+import studio.magemonkey.divinity.stats.items.AttributeBindings;
 import studio.magemonkey.divinity.stats.items.attributes.FabledAttribute;
 import studio.magemonkey.divinity.stats.items.attributes.api.TypedStat;
 import studio.magemonkey.divinity.stats.items.attributes.stats.DurabilityStat;
 import studio.magemonkey.fabled.Fabled;
+import studio.magemonkey.divinity.stats.items.requirements.ItemRequirements;
+import studio.magemonkey.divinity.stats.items.requirements.user.ClassRequirement;
+import studio.magemonkey.fabled.api.classes.FabledClass;
+import studio.magemonkey.fabled.api.event.PlayerAccountChangeEvent;
+import studio.magemonkey.fabled.api.event.PlayerClassChangeEvent;
+import studio.magemonkey.fabled.api.event.PlayerLevelDownEvent;
+import studio.magemonkey.fabled.api.event.PlayerLevelUpEvent;
+import studio.magemonkey.fabled.api.player.PlayerClass;
 import studio.magemonkey.fabled.api.DefaultCombatProtection;
 import studio.magemonkey.fabled.api.enums.ExpSource;
 import studio.magemonkey.fabled.api.event.DynamicTriggerEvent;
 import studio.magemonkey.fabled.api.event.PlayerManaGainEvent;
 import studio.magemonkey.fabled.api.event.SkillDamageEvent;
 import studio.magemonkey.fabled.api.player.PlayerData;
+import studio.magemonkey.fabled.api.player.PlayerAttributeModifier;
+import studio.magemonkey.fabled.api.enums.Operation;
+import studio.magemonkey.divinity.stats.items.api.ItemLoreStat;
+import java.util.function.BiFunction;
 import studio.magemonkey.fabled.api.player.PlayerSkill;
 import studio.magemonkey.fabled.api.skills.Skill;
 
@@ -41,6 +60,96 @@ public class FabledHook extends NHook<Divinity> implements HookLevel, HookClass 
 
     public FabledHook(@NotNull Divinity plugin) {
         super(plugin);
+    }
+
+    private static final String SET_BONUS_PREFIX = "divinity:set-bonus:";
+
+    public void updateSetAttributes(Player player,
+                                    Map<ItemLoreStat<?>, List<BiFunction<Boolean, Double, Double>>> bonuses) {
+        updateSetAttributes(player, bonuses, Collections.emptyList());
+    }
+
+    public void updateSetAttributes(Player player,
+                                    Map<ItemLoreStat<?>, List<BiFunction<Boolean, Double, Double>>> bonuses,
+                                    Collection<ItemStack> equipment) {
+        if (!Fabled.isLoaded() || Hooks.isNPC(player)) return;
+        PlayerData data = Fabled.getData(player);
+        if (data == null) return;
+
+        Map<String, List<BiFunction<Boolean, Double, Double>>> combined = new LinkedHashMap<>();
+        for (var entry : bonuses.entrySet()) {
+            if (entry.getKey() instanceof FabledAttribute)
+                combined.computeIfAbsent(entry.getKey().getId(), k -> new ArrayList<>()).addAll(entry.getValue());
+        }
+        for (String id : Fabled.getAttributesManager().getAttributes().keySet()) {
+            String target = "fabled:" + id.toLowerCase(Locale.ROOT);
+            if (!AttributeBindings.has(target)) continue;
+            String key = id.toLowerCase(Locale.ROOT);
+            List<BiFunction<Boolean, Double, Double>> functions =
+                    combined.computeIfAbsent(key, k -> new ArrayList<>());
+            for (CustomStat source : AttributeBindings.sources(target))
+                functions.addAll(bonuses.getOrDefault(source, Collections.emptyList()));
+            List<BiFunction<Boolean, Double, Double>> gear = new ArrayList<>();
+            for (ItemStack item : equipment) {
+                if (item != null && !item.getType().isAir())
+                    gear.addAll(AttributeBindings.itemBonuses(target, item, player));
+            }
+            double amount = BonusCalculator.SIMPLE_FULL.apply(0D, gear);
+            if (amount != 0D && Double.isFinite(amount))
+                functions.add((percent, input) -> percent ? input : input + amount);
+        }
+
+        Set<String> active = new HashSet<>();
+        boolean changed = false;
+        for (Map.Entry<String, List<BiFunction<Boolean, Double, Double>>> entry : combined.entrySet()) {
+            String id = entry.getKey();
+            active.add(id);
+            List<PlayerAttributeModifier> remaining = new ArrayList<>();
+            for (PlayerAttributeModifier modifier : data.getAttributeModifiers(id)) {
+                if (modifier.getName().startsWith(SET_BONUS_PREFIX)) remaining.add(modifier);
+            }
+            double flat = 0D;
+            for (BiFunction<Boolean, Double, Double> function : entry.getValue()) {
+                flat = function.apply(false, flat);
+                double multiplier = 1D + function.apply(true, 0D) / 100D;
+                if (Double.isFinite(multiplier) && multiplier != 1D) {
+                    changed |= ensureSetModifier(data, id, remaining, Operation.MULTIPLY_PERCENTAGE, multiplier);
+                }
+            }
+            if (Double.isFinite(flat) && flat != 0D) {
+                changed |= ensureSetModifier(data, id, remaining, Operation.ADD_NUMBER, flat);
+            }
+            for (PlayerAttributeModifier modifier : remaining) {
+                data.removeAttributeModifier(modifier.getUUID(), false);
+                changed = true;
+            }
+        }
+        // Fabled exposes live lists; copy before removing obsolete modifiers through its API.
+        for (String id : new ArrayList<>(data.getAttributesModifiers().keySet())) {
+            if (active.contains(id)) continue;
+            for (PlayerAttributeModifier modifier : new ArrayList<>(data.getAttributeModifiers(id))) {
+                if (!modifier.getName().startsWith(SET_BONUS_PREFIX)) continue;
+                data.removeAttributeModifier(modifier.getUUID(), false);
+                changed = true;
+            }
+        }
+        if (changed) data.updatePlayerStat(player);
+    }
+
+    private boolean ensureSetModifier(PlayerData data, String id, List<PlayerAttributeModifier> remaining,
+                                      Operation operation, double amount) {
+        String name = SET_BONUS_PREFIX + id;
+        Iterator<PlayerAttributeModifier> iterator = remaining.iterator();
+        while (iterator.hasNext()) {
+            PlayerAttributeModifier modifier = iterator.next();
+            if (modifier.getName().equals(name) && modifier.getOperation() == operation
+                    && Double.compare(modifier.getAmount(), amount) == 0) {
+                iterator.remove();
+                return false;
+            }
+        }
+        data.addAttributeModifier(id, new PlayerAttributeModifier(name, amount, operation, false), false);
+        return true;
     }
 
     public boolean isFabledLoaded() {
@@ -56,6 +165,7 @@ public class FabledHook extends NHook<Divinity> implements HookLevel, HookClass 
 
     @Override
     public void shutdown() {
+        for (Player player : Bukkit.getOnlinePlayers()) updateSetAttributes(player, Collections.emptyMap());
         this.unregisterListeners();
     }
 
@@ -80,6 +190,78 @@ public class FabledHook extends NHook<Divinity> implements HookLevel, HookClass 
         } else {
             return "";
         }
+    }
+
+    /** Level of the player in the given class, or -1 if the player does not have it. */
+    public int getClassLevel(@NotNull Player player, @NotNull String name, boolean subclasses) {
+        FabledClass fabledClass = Fabled.getClass(name);
+        if (fabledClass == null || !Fabled.hasPlayerData(player)) return -1;
+
+        PlayerData data = Fabled.getData(player);
+        if (data == null || (subclasses ? !data.isClass(fabledClass) : !data.isExactClass(fabledClass))) return -1;
+
+        PlayerClass playerClass = data.getClass(fabledClass.getGroup());
+        return playerClass == null ? -1 : playerClass.getLevel();
+    }
+
+    /** The configured display text is never used as the class identifier. */
+    public String getClassDisplayName(String name) {
+        FabledClass fabledClass = Fabled.getClass(name);
+        if (fabledClass == null) return name;
+        String display = StringUT.colorOff(fabledClass.getPrefix());
+        return display.isBlank() ? fabledClass.getName() : display;
+    }
+
+    /** Class names mapped to their icons, for the item generator editor. */
+    @NotNull
+    public Map<String, ItemStack> getClassIcons() {
+        Map<String, ItemStack> classes = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        Fabled.getClasses().values().forEach(c -> classes.put(c.getName(), c.getIcon()));
+        return classes;
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onRequirementClassChange(PlayerClassChangeEvent event) {
+        refreshClassRequirements(event.getPlayerData().getPlayer());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onRequirementLevelUp(PlayerLevelUpEvent event) {
+        refreshClassRequirements(event.getPlayerData().getPlayer());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onRequirementLevelDown(PlayerLevelDownEvent event) {
+        refreshClassRequirements(event.getPlayerData().getPlayer());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onRequirementAccountChange(PlayerAccountChangeEvent event) {
+        refreshClassRequirements(event.getAccountData().getPlayer());
+    }
+
+    /** Applies or removes what items with an extended class requirement give to the player. */
+    private void refreshClassRequirements(Player player) {
+        if (player == null || EngineCfg.VANILLA_ONLY_ENTITY_STATS) return;
+        Bukkit.getScheduler().runTask(this.plugin, () -> {
+            ClassRequirement requirement = ItemRequirements.getUserRequirement(ClassRequirement.class);
+            if (requirement == null || !player.isOnline()) return;
+
+            boolean         found     = false;
+            PlayerInventory inventory = player.getInventory();
+            for (int slot = 0; slot < inventory.getSize(); slot++) {
+                ItemStack item = inventory.getItem(slot);
+                if (!ClassRequirement.isExtended(item)) continue;
+
+                ItemStack updated = item.clone();
+                ItemStats.updateVanillaAttributes(updated, player);
+                requirement.updateItem(player, updated);
+                if (!updated.equals(item)) inventory.setItem(slot, updated);
+                found = true;
+            }
+            studio.magemonkey.divinity.manager.EntityManager.refreshBoundEquipment(player);
+            if (found || !AttributeBindings.targets().isEmpty()) EntityStats.get(player).updateAll();
+        });
     }
 
     @EventHandler
@@ -246,6 +428,13 @@ public class FabledHook extends NHook<Divinity> implements HookLevel, HookClass 
         return itemStack;
     }
 
+    @EventHandler
+    public void onStatsBonusUpdate(EntityStatsBonusUpdateEvent event) {
+        if (event.getEntity() instanceof Player) {
+            updateSkills((Player) event.getEntity());
+        }
+    }
+
     public void updateSkills(Player player) {
         new BukkitRunnable() {
             @Override
@@ -254,13 +443,13 @@ public class FabledHook extends NHook<Divinity> implements HookLevel, HookClass 
                 // moved to the cast slot and no longer points at the item that grants the skills.
                 // Skip the update so those skills stay castable, they are re-synced when casting ends.
                 PlayerData playerData = Fabled.getData(player);
-                if (playerData != null && playerData.getTextCastingData().isCasting()) return;
+                if (!player.isOnline() || playerData == null || playerData.getTextCastingData().isCasting()) return;
 
                 Map<String, Integer> skills    = new HashMap<>();
                 PlayerInventory      inventory = player.getInventory();
                 for (int i : new int[]{inventory.getHeldItemSlot(), 36, 37, 38, 39, 40}) {
                     ItemStack item = inventory.getItem(i);
-                    if (item == null) continue;
+                    if (item == null || !ClassRequirement.allowsExtended(player, item)) continue;
 
                     AbilityGenerator.updateNamespace(item);
                     for (Map.Entry<String, AbilityGenerator.AbilityInfo> entry : AbilityGenerator.getAbilities(item).entrySet()) {
@@ -271,8 +460,14 @@ public class FabledHook extends NHook<Divinity> implements HookLevel, HookClass 
                         }
                     }
                 }
+                SetManager sets = plugin.getModuleCache().getSetManager();
+                if (sets != null && !player.isDead()) {
+                    for (BonusMap bonus : sets.getActiveSetBonuses(player)) {
+                        bonus.getSkills().forEach((id, level) -> skills.merge(id, level, Math::max));
+                    }
+                }
                 Set<PlayerData.ExternallyAddedSkill> prevSkills =
-                        new HashSet<>(Fabled.getData(player).getExternallyAddedSkills());
+                        new HashSet<>(playerData.getExternallyAddedSkills());
                 for (PlayerData.ExternallyAddedSkill prevSkill : prevSkills) {
                     if (!prevSkill.getKey().equals(AbilityGenerator.ABILITY_KEY)) {
                         continue;

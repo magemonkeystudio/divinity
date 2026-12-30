@@ -19,10 +19,13 @@ import studio.magemonkey.codex.compat.VersionManager;
 import studio.magemonkey.codex.core.Version;
 import studio.magemonkey.codex.modules.IModule;
 import studio.magemonkey.codex.util.DataUT;
+import studio.magemonkey.divinity.stats.items.requirements.user.ClassRequirement;
 import studio.magemonkey.divinity.Divinity;
 import studio.magemonkey.divinity.config.EngineCfg;
 import studio.magemonkey.divinity.modules.api.QModuleDrop;
 import studio.magemonkey.divinity.stats.EntityStats;
+import studio.magemonkey.divinity.stats.bonus.BonusCalculator;
+import java.util.function.BiFunction;
 import studio.magemonkey.divinity.stats.items.api.DuplicableItemLoreStat;
 import studio.magemonkey.divinity.stats.items.api.DynamicStat;
 import studio.magemonkey.divinity.stats.items.api.ItemLoreStat;
@@ -37,6 +40,32 @@ import java.util.*;
 
 public class ItemStats {
 
+    private static final Map<String, List<TypedStat>> CUSTOM_GROUPS = new LinkedHashMap<>();
+    private static final Map<String, String> CUSTOM_GROUP_NAMES = new HashMap<>();
+    public static String getCustomGroupName(String group) {
+        return CUSTOM_GROUP_NAMES.getOrDefault(group, "&e" + group);
+    }
+    public static Map<String, List<TypedStat>> getCustomGroups() { return Collections.unmodifiableMap(CUSTOM_GROUPS); }
+    public static void registerCustomGroup(String group, String displayName) {
+        CUSTOM_GROUPS.computeIfAbsent(group, k -> new ArrayList<>());
+        CUSTOM_GROUP_NAMES.put(group, displayName);
+    }
+    public static void registerCustom(String group, studio.magemonkey.divinity.stats.items.attributes.api.CustomStat stat) {
+        CUSTOM_GROUPS.computeIfAbsent(group, k -> new ArrayList<>()).add(stat);
+        registerAttribute(stat);
+        AttributeBindings.register(stat);
+    }
+    public static TypedStat getCustomStat(String id) {
+        if (id == null) return null;
+        ItemLoreStat<?> stat = getAttribute(id.toLowerCase(Locale.ROOT));
+        return stat instanceof studio.magemonkey.divinity.stats.items.attributes.api.CustomStat
+                ? (studio.magemonkey.divinity.stats.items.attributes.api.CustomStat) stat : null;
+    }
+    public static Collection<TypedStat> getAllItemStats() {
+        List<TypedStat> result = new ArrayList<>(getStats());
+        CUSTOM_GROUPS.values().forEach(result::addAll);
+        return result;
+    }
     private static final Map<String, DamageAttribute>            DAMAGES          = new LinkedHashMap<>();
     private static final Map<String, DefenseAttribute>           DEFENSES         = new LinkedHashMap<>();
     private static final Map<SimpleStat.Type, TypedStat>         STATS            = new HashMap<>();
@@ -92,6 +121,10 @@ public class ItemStats {
         DAMAGES.clear();
         DEFENSES.clear();
         STATS.clear();
+        DYNAMIC_STATS.removeIf(s -> s instanceof studio.magemonkey.divinity.stats.items.attributes.api.CustomStat);
+        CUSTOM_GROUPS.clear();
+        AttributeBindings.clear();
+        CUSTOM_GROUP_NAMES.clear();
         AMMO.clear();
         HANDS.clear();
         SOCKETS.clear();
@@ -288,7 +321,7 @@ public class ItemStats {
         }
 
         if (stat instanceof DurabilityStat) {
-            double[] arr = ((DurabilityStat) stat).getRaw(item);
+            double[] arr = ((DurabilityStat) stat).getEffective(item);
             return arr == null ? def : arr[0];
         }
 
@@ -327,27 +360,75 @@ public class ItemStats {
 
     // ----------------------------------------------------------------- //
 
+    private static double minecraftValue(ItemStack item, Player player, NBTAttribute attribute,
+                                         TypedStat.Type type, double fallback) {
+        List<BiFunction<Boolean, Double, Double>> direct =
+                AttributeBindings.itemBonuses(AttributeBindings.minecraftTarget(attribute), item, player);
+        TypedStat stat = type == null ? null : getStat(type);
+        List<BiFunction<Boolean, Double, Double>> original =
+                stat instanceof SimpleStat ? ((SimpleStat) stat).get(item, player) : Collections.emptyList();
+        if (direct.isEmpty()) {
+            double value = original.isEmpty() ? 0D : BonusCalculator.SIMPLE_FULL.apply(0D, original);
+            return value == 0D ? fallback : value;
+        }
+        List<BiFunction<Boolean, Double, Double>> combined = new ArrayList<>(original);
+        combined.addAll(direct);
+        // Same existing default for an absent native item stat, not a new damage formula.
+        double base = original.isEmpty() ? fallback : 0D;
+        return BonusCalculator.SIMPLE_FULL.apply(base, combined);
+    }
+
     public static void updateVanillaAttributes(@NotNull ItemStack item, @Nullable Player player) {
         if (EngineCfg.VANILLA_ONLY_ITEM_STATS) return;
 
-        addAttribute(item, player, NBTAttribute.MAX_HEALTH, getStat(item, player, TypedStat.Type.MAX_HEALTH));
-        addAttribute(item, player, NBTAttribute.MOVEMENT_SPEED, getStat(item, player, TypedStat.Type.MOVEMENT_SPEED));
-        addAttribute(item, player, NBTAttribute.ATTACK_SPEED, getStat(item, player, TypedStat.Type.ATTACK_SPEED));
-        addAttribute(item,
-                player,
-                NBTAttribute.KNOCKBACK_RESISTANCE,
-                getStat(item, player, TypedStat.Type.KNOCKBACK_RESISTANCE));
+        boolean managed = AttributeBindings.needsRefresh(item);
+        if (managed) {
+            AttributeBindings.mark(item);
+            DurabilityStat durability = getStat(DurabilityStat.class);
+            if (durability != null) durability.refreshBinding(item);
+        }
+
+        if (!ClassRequirement.allowsExtended(player, item)
+                || managed && player != null && !ItemUtils.canUse(item, player, false)) {
+            removeAttributes(item);
+            return;
+        }
+        // Previously bound items must also be reconciled when their binding disappears.
+        if (managed) removeAttributes(item);
+
+        addAttribute(item, player, NBTAttribute.MAX_HEALTH,
+                minecraftValue(item, player, NBTAttribute.MAX_HEALTH, TypedStat.Type.MAX_HEALTH, 0));
+        addAttribute(item, player, NBTAttribute.MOVEMENT_SPEED,
+                minecraftValue(item, player, NBTAttribute.MOVEMENT_SPEED, TypedStat.Type.MOVEMENT_SPEED, 0));
+        addAttribute(item, player, NBTAttribute.ATTACK_SPEED,
+                minecraftValue(item, player, NBTAttribute.ATTACK_SPEED, TypedStat.Type.ATTACK_SPEED, 0));
+        addAttribute(item, player, NBTAttribute.KNOCKBACK_RESISTANCE,
+                minecraftValue(item, player, NBTAttribute.KNOCKBACK_RESISTANCE, TypedStat.Type.KNOCKBACK_RESISTANCE, 0));
 
         double vanilla = DamageAttribute.getVanillaDamage(item);
-        if (vanilla > 1) addAttribute(item, player, NBTAttribute.ATTACK_DAMAGE, vanilla);
-        if (ItemUtils.isArmor(item)) {
-            double armor = getStat(item, player, TypedStat.Type.ARMOR);
-            addAttribute(item, player, NBTAttribute.ARMOR, armor == 0 ? DefenseAttribute.getVanillaArmor(item) : armor);
-            double toughness = getStat(item, player, TypedStat.Type.ARMOR_TOUGHNESS);
-            addAttribute(item,
-                    player,
-                    NBTAttribute.ARMOR_TOUGHNESS,
-                    toughness == 0 ? DefenseAttribute.getVanillaToughness(item) : toughness);
+        double attack = minecraftValue(item, player, NBTAttribute.ATTACK_DAMAGE, null, vanilla > 1 ? vanilla : 0);
+        if (vanilla > 1 || attack != 0) addAttribute(item, player, NBTAttribute.ATTACK_DAMAGE, attack);
+        boolean armorItem = ItemUtils.isArmor(item);
+        if (armorItem || managed && (AttributeBindings.has("minecraft:armor") || AttributeBindings.has("divinity:armor")
+                || AttributeBindings.has("minecraft:armor_toughness") || AttributeBindings.has("divinity:armor_toughness"))) {
+            double armor = minecraftValue(item, player, NBTAttribute.ARMOR, TypedStat.Type.ARMOR,
+                    armorItem ? DefenseAttribute.getVanillaArmor(item) : 0);
+            double toughness = minecraftValue(item, player, NBTAttribute.ARMOR_TOUGHNESS, TypedStat.Type.ARMOR_TOUGHNESS,
+                    armorItem ? DefenseAttribute.getVanillaToughness(item) : 0);
+            if (armorItem || armor != 0 && (!AttributeBindings.itemBonuses("minecraft:armor", item, player).isEmpty()
+                    || !AttributeBindings.itemBonuses("divinity:armor", item, player).isEmpty()))
+                addAttribute(item, player, NBTAttribute.ARMOR, armor);
+            if (armorItem || toughness != 0 && (!AttributeBindings.itemBonuses("minecraft:armor_toughness", item, player).isEmpty()
+                    || !AttributeBindings.itemBonuses("divinity:armor_toughness", item, player).isEmpty()))
+                addAttribute(item, player, NBTAttribute.ARMOR_TOUGHNESS, toughness);
+        }
+        if (managed) {
+            for (var entry : AttributeBindings.minecraftAttributes().entrySet()) {
+                if (AttributeBindings.legacy(entry.getValue()) != null || !AttributeBindings.has(entry.getKey())) continue;
+                double value = BonusCalculator.SIMPLE_FULL.apply(0D,
+                        AttributeBindings.itemBonuses(entry.getKey(), item, player));
+                addAttribute(item, player, entry.getValue(), null, value);
+            }
         }
         ItemMeta im = item.getItemMeta();
         if (im == null) {
@@ -370,12 +451,67 @@ public class ItemStats {
         item.setItemMeta(im);
     }
 
+    public static boolean hasOwnedToughnessModifier(ItemStack item) {
+        Attribute attribute = NBTAttribute.ARMOR_TOUGHNESS.getAttribute();
+        ItemMeta meta = item.getItemMeta();
+        if (attribute == null || meta == null) return false;
+        Collection<AttributeModifier> modifiers = meta.getAttributeModifiers(attribute);
+        if (modifiers == null) return false;
+        for (AttributeModifier modifier : modifiers)
+            for (EquipmentSlot slot : ItemUtils.getItemSlots(item))
+                if (AttributeBindings.owns(modifier, NBTAttribute.ARMOR_TOUGHNESS.getUUID(slot))) return true;
+        return false;
+    }
+
+    /** Removes the modifiers added by {@link #addAttribute}, leaving those of other sources. */
+    private static void removeAttributes(@NotNull ItemStack item) {
+        ItemMeta meta = item.getItemMeta();
+        if (meta == null) return;
+
+        boolean changed = false;
+        if (!meta.hasAttributeModifiers() || meta.getAttributeModifiers() == null) return;
+        for (Attribute attribute : new HashSet<>(meta.getAttributeModifiers().keySet())) {
+            NBTAttribute att = AttributeBindings.legacy(attribute);
+            if (att == null && !AttributeBindings.marked(item)) continue;
+            Collection<AttributeModifier> modifiers = meta.getAttributeModifiers(attribute);
+            if (modifiers == null) continue;
+            for (AttributeModifier modifier : new ArrayList<>(modifiers)) {
+                for (EquipmentSlot slot : EquipmentSlot.values()) {
+                    UUID uuid = att == null ? AttributeBindings.modifierId(attribute, slot) : att.getUUID(slot);
+                    if (uuid == null) continue;
+                    boolean owned;
+                    try {
+                        owned = uuid.equals(modifier.getUniqueId());
+                    } catch (Exception ex) {
+                        owned = false;
+                    }
+                    if (!owned) {
+                        String key = VersionManager.getCompat().getAttributeKey(modifier);
+                        owned = uuid.toString().equals(key) || ("minecraft:" + uuid).equals(key);
+                    }
+                    if (owned) {
+                        changed |= meta.removeAttributeModifier(attribute, modifier);
+                        break;
+                    }
+                }
+            }
+        }
+        if (changed) item.setItemMeta(meta);
+    }
+
     private static void addAttribute(@NotNull ItemStack item,
                                      @Nullable Player player,
                                      @NotNull NBTAttribute att,
                                      double value) {
+        if (att.getAttribute() == null) return;
+        addAttribute(item, player, att.getAttribute(), att, value);
+    }
+
+    private static void addAttribute(ItemStack item, Player player, Attribute attribute,
+                                     @Nullable NBTAttribute att, double value) {
         ItemMeta meta = item.getItemMeta();
-        if (meta == null) return;
+        if (meta == null || !Double.isFinite(value)) return;
+        if (att == null && value == 0D) return;
 
         // Bows not needed damage tag at all.
         if (att == NBTAttribute.ATTACK_DAMAGE && ItemUtils.isBow(item)) {
@@ -425,11 +561,18 @@ public class ItemStats {
                     || att == NBTAttribute.ATTACK_SPEED)) continue;
             if (slot != EquipmentSlot.HAND && !ItemUtils.isArmor(item) && att == NBTAttribute.ATTACK_SPEED) continue;
 
-            AttributeModifier am =
-                    new AttributeModifier(att.getUUID(slot), att.getNmsName(), value, Operation.ADD_NUMBER, slot);
+            UUID uuid = att == null ? AttributeBindings.modifierId(attribute, slot) : att.getUUID(slot);
+            String name = att == null ? ((Keyed) attribute).getKey().toString() : att.getNmsName();
+            AttributeModifier am = new AttributeModifier(uuid, name, value, Operation.ADD_NUMBER, slot);
 
-            meta.removeAttributeModifier(att.getAttribute()); // Avoid dupe and error
-            meta.addAttributeModifier(att.getAttribute(), am);
+            if (AttributeBindings.marked(item)) {
+                Collection<AttributeModifier> old = meta.getAttributeModifiers(attribute);
+                if (old != null) for (AttributeModifier modifier : new ArrayList<>(old))
+                    if (AttributeBindings.owns(modifier, uuid)) meta.removeAttributeModifier(attribute, modifier);
+            } else {
+                meta.removeAttributeModifier(attribute); // Preserve native path for unmodified items.
+            }
+            meta.addAttributeModifier(attribute, am);
         }
         item.setItemMeta(meta);
     }

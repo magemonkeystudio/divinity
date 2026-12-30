@@ -10,7 +10,6 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import studio.magemonkey.codex.compat.VersionManager;
 import studio.magemonkey.codex.util.ItemUT;
-import studio.magemonkey.codex.util.NumberUT;
 import studio.magemonkey.codex.util.StringUT;
 import studio.magemonkey.divinity.Divinity;
 import studio.magemonkey.divinity.config.EngineCfg;
@@ -20,6 +19,7 @@ import studio.magemonkey.divinity.stats.bonus.BonusCalculator;
 import studio.magemonkey.divinity.stats.bonus.BonusMap;
 import studio.magemonkey.divinity.stats.bonus.StatBonus;
 import studio.magemonkey.divinity.stats.items.ItemStats;
+import studio.magemonkey.divinity.stats.items.AttributeBindings;
 import studio.magemonkey.divinity.stats.items.ItemTags;
 import studio.magemonkey.divinity.stats.items.api.DuplicableItemLoreStat;
 import studio.magemonkey.divinity.stats.items.api.DynamicStat;
@@ -35,6 +35,11 @@ public class SimpleStat extends DuplicableItemLoreStat<StatBonus> implements Typ
 
     protected Type   statType;
     private   double cap;
+    private StatSign signs = StatSign.DEFAULT;
+
+    public void setSigns(StatSign signs) { this.signs = signs; }
+
+    public String getSign(double value) { return signs.get(value); }
 
     public SimpleStat(
             @NotNull Type statType,
@@ -61,6 +66,13 @@ public class SimpleStat extends DuplicableItemLoreStat<StatBonus> implements Typ
         this.keys.add(NamespacedKey.fromString("quantumrpg:qrpg_item_stat_" + this.getId()));
     }
 
+    protected SimpleStat(String id, String name, String format, double cap) {
+        super(id, name, format, "%" + id.toUpperCase(java.util.Locale.ROOT) + "%",
+                ItemTags.TAG_ITEM_STAT, StatBonus.DATA_TYPE);
+        this.cap = cap;
+        ItemStats.registerDynamicStat(this);
+    }
+
     @Override
     @NotNull
     public Class<StatBonus> getParameterClass() {
@@ -80,6 +92,20 @@ public class SimpleStat extends DuplicableItemLoreStat<StatBonus> implements Typ
 
     @NotNull
     public List<BiFunction<Boolean, Double, Double>> get(@NotNull ItemStack item, @Nullable Player player) {
+        return get(item, player, 0, true);
+    }
+
+    public List<BiFunction<Boolean, Double, Double>> getWithoutBindings(ItemStack item, Player player) {
+        return get(item, player, 0, false);
+    }
+
+    protected List<BiFunction<Boolean, Double, Double>> get(ItemStack item, Player player,
+                                                            int boundary, boolean includeBindings) {
+        return get(item, player, boundary, includeBindings, 0);
+    }
+
+    protected List<BiFunction<Boolean, Double, Double>> get(ItemStack item, Player player,
+                                                            int boundary, boolean includeBindings, int section) {
         List<BiFunction<Boolean, Double, Double>> bonuses = new ArrayList<>();
 
         double  base    = 0;
@@ -108,7 +134,7 @@ public class SimpleStat extends DuplicableItemLoreStat<StatBonus> implements Typ
             if (value.length == 1 && bonus.isPercent()) {
                 percent += value[0];
             } else {
-                base += value[0];
+                base += value[Math.min(boundary, value.length - 1)];
                 has = true;
             }
         }
@@ -119,6 +145,10 @@ public class SimpleStat extends DuplicableItemLoreStat<StatBonus> implements Typ
             double finalPercent = percent;
             bonuses.add((isPercent, input) -> isPercent ? input + finalPercent : input);
         }
+
+        // Damage/defense bindings reuse the original base and modifier stages independently.
+        if (section == 1) return bonuses;
+        if (section == 2) bonuses.clear();
 
         // Support for Gems adding values.
         GemManager gems = Divinity.getInstance().getModuleCache().getGemManager();
@@ -145,6 +175,8 @@ public class SimpleStat extends DuplicableItemLoreStat<StatBonus> implements Typ
             }
         }
 
+        if (includeBindings && statType != null)
+            bonuses.addAll(AttributeBindings.itemBonuses(AttributeBindings.target(this), item, player));
         return bonuses;
     }
 
@@ -223,17 +255,28 @@ public class SimpleStat extends DuplicableItemLoreStat<StatBonus> implements Typ
     @Override
     @NotNull
     public String formatValue(@NotNull ItemStack item, StatBonus statBonus) {
+        double[] values = statBonus.getValue();
+        if (this instanceof CustomStat && values.length == 2) {
+            return EngineCfg.LORE_STYLE_DAMAGE_FORMAT_RANGE
+                    .replace("%min%", formatValue(item, statBonus, values[0], true))
+                    .replace("%max%", formatValue(item, statBonus, values[1], true));
+        }
+        return formatValue(item, statBonus, values[0], false);
+    }
+
+    private String formatValue(ItemStack item, StatBonus statBonus, double rawValue, boolean boundary) {
         boolean isBaseAttack = this.statType == Type.BASE_ATTACK_SPEED;
-        double  val          = this.fineValue(statBonus.getValue()[0]);
-        if (val == 0 && !isBaseAttack) return "";
+        double val = this.fineValue(rawValue);
+        if (val == 0 && !isBaseAttack && !boundary) return "";
 
         boolean bonus = !this.isMainItem(item);
-        String  sVal  = NumberUT.format(val);
+        String customSign = this.getSign(val);
+        String sVal = StatSign.format(val, customSign);
 
         boolean baseBonus     = isBaseAttack && ItemUtils.isArmor(item);
         boolean baseAttackAdd = isBaseAttack && baseBonus;
 
-        if (baseAttackAdd || !isBaseAttack && (this.canBeNegative() || bonus)) {
+        if ((!boundary || val != 0) && "default".equals(customSign) && (baseAttackAdd || !isBaseAttack && (this.canBeNegative() || bonus))) {
             sVal = (val > 0 ? EngineCfg.LORE_CHAR_POSITIVE : EngineCfg.LORE_CHAR_NEGATIVE) + sVal;
         }
         if (this.isPercent()) {
@@ -244,7 +287,7 @@ public class SimpleStat extends DuplicableItemLoreStat<StatBonus> implements Typ
 
         if (statBonus.isBaseStat()) { // Apply refines
             RefineManager refine = Divinity.getInstance().getModuleCache().getRefineManager();
-            if (refine != null) sVal += refine.getFormatLoreStat(item, this, statBonus.getValue()[0]);
+            if (refine != null) sVal += refine.getFormatLoreStat(item, this, rawValue);
         }
         return sVal;
     }

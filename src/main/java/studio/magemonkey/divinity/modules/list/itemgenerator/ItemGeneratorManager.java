@@ -500,13 +500,9 @@ public class ItemGeneratorManager extends QModuleDrop<GeneratorItem> {
                     int itemLvl = StringUT.getInteger(sLvl, -1);
                     if (itemLvl <= 0) continue;
 
-                    String reqRaw = cfg.getString(path + "class." + sLvl, "");
-
-                    this.reqUserClass.put(itemLvl,
-                            Arrays.stream(reqRaw.split(","))
-                                    .filter(s -> !s.isBlank())
-                                    .collect(Collectors.toList())
-                                    .toArray(new String[]{}));
+                    this.reqUserClass.put(itemLvl, Arrays.stream(ClassRequirement.readConfig(cfg, path + "class." + sLvl))
+                            .filter(value -> !value.isBlank())
+                            .toArray(String[]::new));
                 }
             }
             if (ItemRequirements.isRegisteredUser(BannedClassRequirement.class)) {
@@ -617,6 +613,13 @@ public class ItemGeneratorManager extends QModuleDrop<GeneratorItem> {
                     "generator.item-stats.",
                     ItemStats.getStats(),
                     ItemGeneratorManager.PLACE_GEN_STATS));
+            ItemStats.getCustomGroups().forEach((group, stats) -> {
+                String customPath = "generator.custom-stats." + group + ".";
+                cfg.addMissing(customPath + "minimum", 0);
+                cfg.addMissing(customPath + "maximum", 0);
+                this.addAttributeGenerator(new TypedStatGenerator(this.plugin, this, customPath, stats,
+                        "%GENERATOR_CUSTOM_" + group.toUpperCase(java.util.Locale.ROOT) + "%"));
+            });
             this.addAttributeGenerator(
                     this.abilityGenerator = new AbilityGenerator(this.plugin, this, PLACE_GEN_ABILITY));
             FabledHook fabledHook = (FabledHook) Divinity.getInstance().getHook(EHook.SKILL_API);
@@ -1006,7 +1009,7 @@ public class ItemGeneratorManager extends QModuleDrop<GeneratorItem> {
             lore = meta.getLore();
             if (lore == null) return item;
 
-            for (TypedStat at : ItemStats.getStats()) {
+            for (TypedStat at : ItemStats.getAllItemStats()) {
                 lore.remove(at.getPlaceholder());
             }
             for (ItemLoreStat<?> at : ItemStats.getDamages()) {

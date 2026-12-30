@@ -10,31 +10,36 @@ import studio.magemonkey.divinity.modules.list.itemgenerator.editor.LoreGUI;
 
 public class MainStatsGUI extends AbstractEditorGUI {
     private final EditorGUI.ItemType itemType;
+    private final String rootPath;
 
     public MainStatsGUI(Player player, ItemGeneratorReference itemGenerator, EditorGUI.ItemType itemType) {
+        this(player, itemGenerator, itemType, itemType.getPath());
+    }
+    public MainStatsGUI(Player player, ItemGeneratorReference itemGenerator, EditorGUI.ItemType itemType, String rootPath) {
         super(player, 1, "Editor/" + itemType.getTitle(), itemGenerator);
         this.itemType = itemType;
+        this.rootPath = rootPath;
     }
 
     @Override
     public void setContents() {
         setSlot(0, new Slot(createItem(Material.BROWN_MUSHROOM,
                 "&eMinimum " + this.itemType.getTitle(),
-                "&bCurrent: &a" + itemGenerator.getConfig().getInt(ItemType.MINIMUM.getPath(this.itemType)),
+                "&bCurrent: &a" + itemGenerator.getConfig().getInt((rootPath + "." + ItemType.MINIMUM.getPath())),
                 "&6Left-Click: &eSet",
                 "&6Shift-Left-Click: &eDecrease",
                 "&6Shift-Right-Click: &eIncrease",
                 "&6Right-Click: &eSet to default value")) {
             @Override
             public void onShiftLeftClick() {
-                String path = ItemType.MINIMUM.getPath(itemType);
+                String path = (rootPath + "." + ItemType.MINIMUM.getPath());
                 itemGenerator.getConfig().set(path, Math.max(0, itemGenerator.getConfig().getInt(path) - 1));
                 saveAndReopen();
             }
 
             @Override
             public void onShiftRightClick() {
-                String path = ItemType.MINIMUM.getPath(itemType);
+                String path = (rootPath + "." + ItemType.MINIMUM.getPath());
                 itemGenerator.getConfig().set(path, Math.max(0, itemGenerator.getConfig().getInt(path) + 1));
                 saveAndReopen();
             }
@@ -42,11 +47,11 @@ public class MainStatsGUI extends AbstractEditorGUI {
             @Override
             public void onLeftClick() {
                 sendSetMessage(ItemType.MINIMUM.getPath() + " " + itemType.getTitle(),
-                        String.valueOf(itemGenerator.getConfig().getInt(ItemType.MINIMUM.getPath(itemType))),
+                        String.valueOf(itemGenerator.getConfig().getInt((rootPath + "." + ItemType.MINIMUM.getPath()))),
                         s -> {
                             int minimum = Integer.parseInt(s);
                             if (minimum >= 0) {
-                                itemGenerator.getConfig().set(ItemType.MINIMUM.getPath(itemType), minimum);
+                                itemGenerator.getConfig().set((rootPath + "." + ItemType.MINIMUM.getPath()), minimum);
                             } else {
                                 throw new IllegalArgumentException();
                             }
@@ -56,27 +61,27 @@ public class MainStatsGUI extends AbstractEditorGUI {
 
             @Override
             public void onRightClick() {
-                itemGenerator.getConfig().set(ItemType.MINIMUM.getPath(itemType), 0);
+                itemGenerator.getConfig().set((rootPath + "." + ItemType.MINIMUM.getPath()), 0);
                 saveAndReopen();
             }
         });
         setSlot(1, new Slot(createItem(Material.RED_MUSHROOM,
                 "&eMaximum " + this.itemType.getTitle(),
-                "&bCurrent: &a" + itemGenerator.getConfig().getInt(ItemType.MAXIMUM.getPath(this.itemType)),
+                "&bCurrent: &a" + itemGenerator.getConfig().getInt((rootPath + "." + ItemType.MAXIMUM.getPath())),
                 "&6Left-Click: &eSet",
                 "&6Shift-Left-Click: &eDecrease",
                 "&6Shift-Right-Click: &eIncrease",
                 "&6Right-Click: &eSet to default value")) {
             @Override
             public void onShiftLeftClick() {
-                String path = ItemType.MAXIMUM.getPath(itemType);
+                String path = (rootPath + "." + ItemType.MAXIMUM.getPath());
                 itemGenerator.getConfig().set(path, Math.max(0, itemGenerator.getConfig().getInt(path) - 1));
                 saveAndReopen();
             }
 
             @Override
             public void onShiftRightClick() {
-                String path = ItemType.MAXIMUM.getPath(itemType);
+                String path = (rootPath + "." + ItemType.MAXIMUM.getPath());
                 itemGenerator.getConfig().set(path, Math.max(0, itemGenerator.getConfig().getInt(path) + 1));
                 saveAndReopen();
             }
@@ -84,11 +89,11 @@ public class MainStatsGUI extends AbstractEditorGUI {
             @Override
             public void onLeftClick() {
                 sendSetMessage(ItemType.MAXIMUM.getPath() + " " + itemType.getTitle(),
-                        String.valueOf(itemGenerator.getConfig().getInt(ItemType.MAXIMUM.getPath(itemType))),
+                        String.valueOf(itemGenerator.getConfig().getInt((rootPath + "." + ItemType.MAXIMUM.getPath()))),
                         s -> {
                             int maximum = Integer.parseInt(s);
                             if (maximum >= 0) {
-                                itemGenerator.getConfig().set(ItemType.MAXIMUM.getPath(itemType), maximum);
+                                itemGenerator.getConfig().set((rootPath + "." + ItemType.MAXIMUM.getPath()), maximum);
                             } else {
                                 throw new IllegalArgumentException();
                             }
@@ -98,14 +103,14 @@ public class MainStatsGUI extends AbstractEditorGUI {
 
             @Override
             public void onRightClick() {
-                itemGenerator.getConfig().set(ItemType.MAXIMUM.getPath(itemType), 0);
+                itemGenerator.getConfig().set((rootPath + "." + ItemType.MAXIMUM.getPath()), 0);
                 saveAndReopen();
             }
         });
         setSlot(2, new Slot(createItem(Material.WRITABLE_BOOK,
                 "&eLore format",
                 StringUT.replace(CURRENT_PLACEHOLDER,
-                        itemGenerator.getConfig().getStringList(ItemType.LORE.getPath(this.itemType)),
+                        itemGenerator.getConfig().getStringList((rootPath + "." + ItemType.LORE.getPath())),
                         "&bCurrent:",
                         "&a----------",
                         "&f%current%",
@@ -114,12 +119,12 @@ public class MainStatsGUI extends AbstractEditorGUI {
                         "&6Right-Click: &eSet to default value"))) {
             @Override
             public void onLeftClick() {
-                openSubMenu(new LoreGUI(player, title + " lore", itemGenerator, ItemType.LORE.getPath(itemType)));
+                openSubMenu(new LoreGUI(player, title + " lore", itemGenerator, (rootPath + "." + ItemType.LORE.getPath())));
             }
 
             @Override
             public void onRightClick() {
-                setDefault(ItemType.LORE.getPath(itemType));
+                setDefault((rootPath + "." + ItemType.LORE.getPath()));
                 saveAndReopen();
             }
         });
@@ -147,7 +152,7 @@ public class MainStatsGUI extends AbstractEditorGUI {
                 "&eModify")) {
             @Override
             public void onLeftClick() {
-                openSubMenu(new StatListGUI(player, itemGenerator, itemType));
+                openSubMenu(new StatListGUI(player, itemGenerator, itemType, rootPath));
             }
         });
     }

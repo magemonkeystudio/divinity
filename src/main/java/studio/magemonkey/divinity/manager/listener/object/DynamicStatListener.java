@@ -15,6 +15,7 @@ import studio.magemonkey.codex.manager.IListener;
 import studio.magemonkey.divinity.Divinity;
 import studio.magemonkey.divinity.config.EngineCfg;
 import studio.magemonkey.divinity.stats.items.ItemStats;
+import studio.magemonkey.divinity.stats.items.AttributeBindings;
 import studio.magemonkey.divinity.stats.items.api.DynamicStat;
 
 import java.util.ArrayList;
@@ -32,6 +33,7 @@ public class DynamicStatListener extends IListener<Divinity> {
         for (DynamicStat<?> dynamicStat : ItemStats.getDynamicStats()) {
             dynamicStat.updateItem(p, item);
         }
+        if (AttributeBindings.needsRefresh(item)) ItemStats.updateVanillaAttributes(item, p);
     }
 
     @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)

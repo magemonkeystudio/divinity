@@ -25,6 +25,8 @@ public class BonusMap {
 
     private final Map<ItemLoreStat<?>, BiFunction<Boolean, Double, Double>> bonus;
 
+    private final Map<String, Integer> skills = new HashMap<>();
+
     public BonusMap() {
         this.bonus = new HashMap<>();
     }
@@ -73,15 +75,6 @@ public class BonusMap {
     }
 
     @NotNull
-    public Map<FabledAttribute, BiFunction<Boolean, Double, Double>> getFabledAttributeBonuses() {
-        return this.bonus.entrySet().stream()
-                .filter(entry -> entry.getKey() instanceof FabledAttribute)
-                .collect(Collectors.toMap(key -> (FabledAttribute) key.getKey(),
-                        Map.Entry::getValue,
-                        (has, add) -> has));
-    }
-
-    @NotNull
     public Map<AmmoAttribute, BiFunction<Boolean, Double, Double>> getAmmoBonuses() {
         return this.bonus.entrySet().stream()
                 .filter(entry -> entry.getKey() instanceof AmmoAttribute)
@@ -100,12 +93,25 @@ public class BonusMap {
         return this.bonus.getOrDefault(stat, null);
     }
 
+    @NotNull
+    public Map<String, Integer> getSkills() {
+        return this.skills;
+    }
+
+    public void loadSkills(@NotNull JYML cfg, @NotNull String path) {
+        for (String id : cfg.getSection(path)) {
+            int level = cfg.getInt(path + "." + id);
+            if (level > 0) {
+                this.skills.merge(id.toLowerCase(java.util.Locale.ROOT), level, Math::max);
+            }
+        }
+    }
+
     public void loadStats(@NotNull JYML cfg, @NotNull String path) {
         for (String id : cfg.getSection(path)) {
             SimpleStat.Type dt = TypedStat.Type.getByName(id);
-            if (dt == null) continue;
-
-            ItemLoreStat<?> mainStat = (ItemLoreStat<?>) ItemStats.getStat(dt);
+            ItemLoreStat<?> mainStat = (ItemLoreStat<?>) (dt == null ? ItemStats.getCustomStat(id) : ItemStats.getStat(dt));
+            if (dt == null && mainStat == null) continue;
 
             String sVal = cfg.getString(path + "." + id);
             if (sVal == null) continue;
@@ -162,10 +168,12 @@ public class BonusMap {
     }
 
     public void loadFabledAttributes(@NotNull JYML cfg, @NotNull String path) {
-        for (String id : cfg.getSection(path)) {
-            FabledHook fabledHook = (FabledHook) Divinity.getInstance().getHook(EHook.SKILL_API);
-            if (fabledHook == null) continue;
-            Collection<FabledAttribute> attributes = fabledHook.getAttributes();
+        Collection<String> ids = cfg.getSection(path);
+        if (ids.isEmpty()) return;
+        Object hook = Divinity.getInstance().getHook(EHook.SKILL_API);
+        if (!(hook instanceof FabledHook)) return;
+        Collection<FabledAttribute> attributes = ((FabledHook) hook).getAttributes();
+        for (String id : ids) {
 
             FabledAttribute stat = attributes.stream()
                     .filter(attribute -> attribute.getId().equalsIgnoreCase(id))

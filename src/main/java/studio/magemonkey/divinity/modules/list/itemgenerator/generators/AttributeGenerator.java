@@ -245,23 +245,9 @@ public class AttributeGenerator<A extends ItemLoreStat<?>> extends AbstractAttri
 
                     if (stat instanceof DamageAttribute) {
                         DamageAttribute dmgAtt = (DamageAttribute) stat;
-                        double          rndV1  = vMin;
-                        double          rndV2  = vMax;
-
-                        if (!values.isFlatRange()) {
-                            if (values.isRound()) {
-                                rndV1 = rollInteger(vMin, vMax);
-                                rndV2 = rollInteger(vMin, vMax);
-                            } else {
-                                rndV1 = NumberUT.round(Rnd.getDouble(vMin, vMax));
-                                rndV2 = NumberUT.round(Rnd.getDouble(vMin, vMax));
-                            }
-                        }
-
-                        double vFinMin = Math.min(rndV1, rndV2);
-                        double vFinMax = Math.max(rndV1, rndV2);
-                        if (vFinMin != 0 || vFinMax != 0)
-                            dmgAtt.add(item, new StatBonus(new double[]{vFinMin, vFinMax}, false, null), -1);
+                        double[] range = rollRange(vMin, vMax, values);
+                        if (range[0] != 0 || range[1] != 0)
+                            dmgAtt.add(item, new StatBonus(range, false, null), -1);
                     } else {
                         // Fabled attributes are whole numbers
                         double vFin = values.isRound() || stat instanceof FabledAttribute

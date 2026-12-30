@@ -204,9 +204,9 @@ public final class StatSnapshot {
 
         DurabilityStat durability = ItemStats.getStat(DurabilityStat.class);
         if (durability != null) {
-            double[] raw = durability.getRaw(copy);
+            double[] raw = durability.getEffective(copy);
             if (raw != null && raw.length == 2 && raw[1] > 0) {
-                if (durability.add(copy, new double[]{raw[1], raw[1]}, -1)) {
+                if (durability.setCurrent(copy, raw[1])) {
                     durability.syncVanillaBar(copy, raw[1], raw[1]);
                 }
             }

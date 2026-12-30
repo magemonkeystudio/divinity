@@ -5,6 +5,9 @@ import org.bukkit.entity.Player;
 import studio.magemonkey.codex.manager.api.menu.Slot;
 import studio.magemonkey.divinity.modules.list.itemgenerator.editor.AbstractEditorGUI;
 import studio.magemonkey.divinity.modules.list.itemgenerator.editor.EditorGUI;
+import studio.magemonkey.divinity.Divinity;
+import studio.magemonkey.divinity.stats.items.ItemStats;
+import studio.magemonkey.divinity.stats.items.attributes.api.CustomStat;
 
 public class StatGUI extends AbstractEditorGUI {
     private final EditorGUI.ItemType itemType;
@@ -139,6 +142,25 @@ public class StatGUI extends AbstractEditorGUI {
                     saveAndReopen();
                 }
             });
+        }
+        if (path.startsWith("generator.custom-stats.")) {
+            String id = path.substring(path.lastIndexOf('.') + 1);
+            if (ItemStats.getCustomStat(id) instanceof CustomStat) {
+                CustomStat stat = (CustomStat) ItemStats.getCustomStat(id);
+                setSlot(6, new Slot(createItem(Material.NAME_TAG, "&eAttribute",
+                        "&bCurrent: &a" + (stat.getAttribute().isEmpty() ? "None" : stat.getAttribute()),
+                        "&7Global: affects all items using this custom stat.",
+                        "&6Left-Click: &eSelect attribute",
+                        "&6Right-Click: &eSet to default value")) {
+                    @Override public void onLeftClick() {
+                        openSubMenu(new AttributeBindingGUI(player, itemGenerator, id));
+                    }
+                    @Override public void onRightClick() {
+                        Divinity.getInstance().cfg().setCustomAttribute(id, "");
+                        saveAndReopen();
+                    }
+                });
+            }
         }
     }
 

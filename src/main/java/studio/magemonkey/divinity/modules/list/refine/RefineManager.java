@@ -448,7 +448,7 @@ public class RefineManager extends QModuleDrop<RefineItem> {
      * @param item An ItemStack to update
      */
     private void updateStatLore(@NotNull ItemStack item) {
-        ItemStats.getStats().forEach((stat) -> {
+        ItemStats.getAllItemStats().forEach((stat) -> {
             if (stat instanceof SimpleStat) {
                 SimpleStat simpleStat = (SimpleStat) stat;
                 int        i          = 0;

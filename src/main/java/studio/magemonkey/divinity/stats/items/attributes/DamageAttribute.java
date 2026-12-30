@@ -17,6 +17,7 @@ import studio.magemonkey.codex.util.*;
 import studio.magemonkey.codex.util.actions.ActionManipulator;
 import studio.magemonkey.codex.util.constants.JStrings;
 import studio.magemonkey.divinity.Divinity;
+import studio.magemonkey.divinity.stats.items.attributes.api.StatSign;
 import studio.magemonkey.divinity.config.EngineCfg;
 import studio.magemonkey.divinity.modules.list.gems.GemManager;
 import studio.magemonkey.divinity.modules.list.gems.GemManager.Gem;
@@ -25,6 +26,7 @@ import studio.magemonkey.divinity.stats.bonus.BonusCalculator;
 import studio.magemonkey.divinity.stats.bonus.BonusMap;
 import studio.magemonkey.divinity.stats.bonus.StatBonus;
 import studio.magemonkey.divinity.stats.items.ItemStats;
+import studio.magemonkey.divinity.stats.items.AttributeBindings;
 import studio.magemonkey.divinity.stats.items.ItemTags;
 import studio.magemonkey.divinity.stats.items.api.DuplicableItemLoreStat;
 import studio.magemonkey.divinity.stats.items.api.DynamicStat;
@@ -35,6 +37,20 @@ import java.util.Map.Entry;
 import java.util.function.BiFunction;
 
 public class DamageAttribute extends DuplicableItemLoreStat<StatBonus> implements DynamicStat<StatBonus> {
+
+    private StatSign minSigns = StatSign.DEFAULT;
+    private StatSign maxSigns = StatSign.DEFAULT;
+
+    public void setSigns(StatSign minSigns, StatSign maxSigns) {
+        this.minSigns = minSigns;
+        this.maxSigns = maxSigns;
+    }
+
+    private String formatSigned(double value, StatSign signs) {
+        String sign = signs.get(value);
+        String formatted = StatSign.format(value, sign);
+        return "default".equals(sign) ? withSign(value, formatted) : formatted;
+    }
 
     private final ActionManipulator   actionEngine;
     private final Set<String>         attachedDamageCauses;
@@ -181,6 +197,13 @@ public class DamageAttribute extends DuplicableItemLoreStat<StatBonus> implement
             }
         }
 
+        // Collect the bound sources in the same base/percent stages before the existing damage fallback.
+        for (var bound : AttributeBindings.rangeBonuses(AttributeBindings.target(this), item, player, 1)) {
+            double[] add = bound.apply(false, new double[]{0, 0});
+            base[0] += add[0];
+            base[1] += add[1];
+            percent = bound.apply(true, new double[]{percent})[0];
+        }
         base[0] = Math.max(0, base[0]);
         base[1] = Math.max(base[0], base[1]);
 
@@ -236,6 +259,7 @@ public class DamageAttribute extends DuplicableItemLoreStat<StatBonus> implement
             }
         }
 
+        bonuses.addAll(AttributeBindings.rangeBonuses(AttributeBindings.target(this), item, player, 2));
         return bonuses;
     }
 
@@ -280,7 +304,7 @@ public class DamageAttribute extends DuplicableItemLoreStat<StatBonus> implement
         double[] array = value.getValue();
         String   sVal;
         if (array.length == 1) {
-            sVal = withSign(array[0], NumberUT.format(array[0]));
+            sVal = formatSigned(array[0], minSigns);
             if (value.isPercent()) {
                 sVal += EngineCfg.LORE_CHAR_PERCENT;
             } else if (value.isBaseStat()) {
@@ -289,8 +313,8 @@ public class DamageAttribute extends DuplicableItemLoreStat<StatBonus> implement
             }
             sVal = EngineCfg.LORE_STYLE_DAMAGE_FORMAT_SINGLE.replace("%value%", sVal);
         } else {
-            String sMin = withSign(array[0], NumberUT.format(array[0]));
-            String sMax = withSign(array[1], NumberUT.format(array[1]));
+            String sMin = formatSigned(array[0], minSigns);
+            String sMax = formatSigned(array[1], maxSigns);
             if (value.isBaseStat()) { // Apply refines
                 RefineManager refine = Divinity.getInstance().getModuleCache().getRefineManager();
                 if (refine != null) {
