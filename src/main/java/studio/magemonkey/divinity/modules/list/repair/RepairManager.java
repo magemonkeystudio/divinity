@@ -207,12 +207,12 @@ public class RepairManager extends QModuleDrop<RepairItem> {
 
     @NotNull
     ItemStack getResult(@NotNull ItemStack target, @NotNull Player player) {
-        double[] arr = duraStat.getRaw(target);
+        double[] arr = duraStat.getEffective(target);
         if (arr == null) return target;
 
         double    max    = arr[1];
         ItemStack result = new ItemStack(target);
-        this.duraStat.add(result, new double[]{max, max}, -1);
+        this.duraStat.setCurrent(result, max);
 
         return result;
     }
@@ -227,11 +227,11 @@ public class RepairManager extends QModuleDrop<RepairItem> {
         if (ItemUT.isAir(item) || !ItemStats.hasStat(item, null, TypedStat.Type.DURABILITY)) return false;
         if (!this.duraStat.isDamaged(item)) return false;
 
-        double[] arr = this.duraStat.getRaw(item);
+        double[] arr = this.duraStat.getEffective(item);
         if (arr == null) return false;
 
         double max = arr[1];
-        return this.duraStat.add(item, new double[]{max, max}, -1);
+        return this.duraStat.setCurrent(item, max);
     }
 
     @Nullable
@@ -315,7 +315,7 @@ public class RepairManager extends QModuleDrop<RepairItem> {
         int cost = 0;
         if (type == null) return cost;
 
-        double[] arr = this.duraStat.getRaw(item);
+        double[] arr = this.duraStat.getEffective(item);
         if (arr == null) return cost;
 
         double d1    = arr[0];
@@ -373,7 +373,7 @@ public class RepairManager extends QModuleDrop<RepairItem> {
             @NotNull RepairItem rTool,
             @NotNull InventoryClickEvent e) {
 
-        double arr[] = this.duraStat.getRaw(target);
+        double arr[] = this.duraStat.getEffective(target);
         if (arr == null || !ItemStats.hasStat(target, null, TypedStat.Type.DURABILITY)) return false;
 
         if (!this.duraStat.isDamaged(target)) {
@@ -400,7 +400,7 @@ public class RepairManager extends QModuleDrop<RepairItem> {
 
         durNow = (int) Math.min(durMax, durNow + durMax * 1D * (rPerc * 1D / 100D));
 
-        this.duraStat.add(target, new double[]{durNow, durMax}, -1);
+        this.duraStat.setCurrent(target, durNow);
         e.setCurrentItem(target);
 
         if (lost != null) {

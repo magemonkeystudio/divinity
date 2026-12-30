@@ -3,6 +3,7 @@ package studio.magemonkey.divinity.stats;
 import lombok.Getter;
 import org.bukkit.Material;
 import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.block.Biome;
 import org.bukkit.enchantments.Enchantment;
@@ -48,6 +49,8 @@ import studio.magemonkey.divinity.modules.list.sets.SetManager;
 import studio.magemonkey.divinity.stats.bonus.BonusCalculator;
 import studio.magemonkey.divinity.stats.bonus.BonusMap;
 import studio.magemonkey.divinity.stats.items.ItemStats;
+import studio.magemonkey.divinity.stats.items.AttributeBindings;
+import studio.magemonkey.divinity.stats.items.attributes.api.CustomStat;
 import studio.magemonkey.divinity.stats.items.api.ItemLoreStat;
 import studio.magemonkey.divinity.stats.items.attributes.DamageAttribute;
 import studio.magemonkey.divinity.stats.items.attributes.DefenseAttribute;
@@ -106,6 +109,8 @@ public class EntityStats {
     private final Map<PotionEffectType, PotionEffect>                             permaEffects;
     private final Map<ItemLoreStat<?>, List<BiFunction<Boolean, Double, Double>>> bonuses;
     private final Set<IEffect>                                                    effects;
+    private final Set<Attribute> boundBonusAttributes = new HashSet<>();
+    private boolean boundBonusCleanupDone;
     private       LivingEntity                                                    entity;
     private       DamageMeta                                                      damageMeta;
 
@@ -237,6 +242,7 @@ public class EntityStats {
             this.aoeIgnore = false;
             this.invalidateSnapshot();
             this.updateBonusAttributes();
+            if (!AttributeBindings.targets().isEmpty()) this.updateFabledBonuses();
         } else {
             this.invalidateSnapshot();
             this.purge();
@@ -555,6 +561,11 @@ public class EntityStats {
     private List<BiFunction<Boolean, Double, Double>> getBonuses(@NotNull ItemLoreStat<?> stat,
                                                                  @Nullable QArrow arrow,
                                                                  int arrowLevel) {
+        return getBonuses(stat, arrow, arrowLevel, true);
+    }
+
+    private List<BiFunction<Boolean, Double, Double>> getBonuses(ItemLoreStat<?> stat, QArrow arrow,
+                                                                int arrowLevel, boolean includeBindings) {
         List<BiFunction<Boolean, Double, Double>> bonuses =
                 new ArrayList<>(this.bonuses.computeIfAbsent(stat, list -> new ArrayList<>()));
 
@@ -569,6 +580,10 @@ public class EntityStats {
             bonuses.add(prof.getBuff(stat));
         }
 
+        if (includeBindings && !(stat instanceof CustomStat)) {
+            for (CustomStat source : AttributeBindings.sources(AttributeBindings.target(stat)))
+                bonuses.addAll(this.getBonuses(source, arrow, arrowLevel));
+        }
         return bonuses;
     }
 
@@ -576,7 +591,7 @@ public class EntityStats {
         if (!this.isPlayer()) return;
         Object hook = plugin.getHook(EHook.SKILL_API);
         if (hook instanceof FabledHook) {
-            ((FabledHook) hook).updateSetAttributes(this.player, this.bonuses);
+            ((FabledHook) hook).updateSetAttributes(this.player, this.bonuses, this.inventory);
         }
     }
 
@@ -617,8 +632,8 @@ public class EntityStats {
      * without needing to delete their player data.
      */
     private void purgeAttributeBonuses() {
-        for (NBTAttribute nbt : ATTRIBUTE_BONUS_NBT) {
-            AttributeInstance attr = entity.getAttribute(nbt.getAttribute());
+        for (Attribute attribute : AttributeBindings.minecraftAttributes().values()) {
+            AttributeInstance attr = entity.getAttribute(attribute);
             if (attr == null) continue;
 
 
@@ -637,7 +652,8 @@ public class EntityStats {
                             }
                         }
 
-                        return uuid.equals(Compat.ATTRIBUTE_BONUS_UUID);
+                        return uuid.equals(Compat.ATTRIBUTE_BONUS_UUID)
+                                || AttributeBindings.owns(mod, AttributeBindings.modifierId(attribute, null));
                     })
                     .collect(Collectors.toList())
                     .forEach(attr::removeModifier);
@@ -669,10 +685,14 @@ public class EntityStats {
 
             // Get Gems bonuses
             TypedStat typedStat = ItemStats.getStat(statType);
-            if (!(typedStat instanceof SimpleStat)) continue;
-            SimpleStat stat = (SimpleStat) typedStat;
+            if (nbt.getAttribute() == null) continue;
+            SimpleStat stat = typedStat instanceof SimpleStat ? (SimpleStat) typedStat : null;
+            if (stat == null && !AttributeBindings.has(AttributeBindings.minecraftTarget(nbt))) continue;
 
-            List<BiFunction<Boolean, Double, Double>> bonuses = this.getBonuses(stat);
+            List<BiFunction<Boolean, Double, Double>> bonuses = stat == null
+                    ? new ArrayList<>() : this.getBonuses(stat);
+            for (CustomStat source : AttributeBindings.sources(AttributeBindings.minecraftTarget(nbt)))
+                bonuses.addAll(this.getBonuses(source));
 
 //            if (gemsMap != null) {
 //                gemsMap.forEach(gemBonus -> bonuses.add(gemBonus.getBonus(stat)));
@@ -680,15 +700,55 @@ public class EntityStats {
 
             double attBase = EntityUT.getAttributeBase(entity, nbt.getAttribute());
             double value   = BonusCalculator.SIMPLE_BONUS.apply(attBase, bonuses);
-            value = this.getEffectBonus(stat, false).applyAsDouble(value);
+            if (stat != null) value = this.getEffectBonus(stat, false).applyAsDouble(value);
 
             this.applyBonusAttribute(nbt, value);
         }
+        // Other Bukkit attributes use the same entity modifier path, only for opt-in bindings.
+        if (!boundBonusCleanupDone) {
+            boundBonusCleanupDone = true;
+            for (Attribute attribute : AttributeBindings.minecraftAttributes().values()) {
+                NBTAttribute nbt = AttributeBindings.legacy(attribute);
+                if (nbt != null && Arrays.asList(ATTRIBUTE_BONUS_NBT).contains(nbt)) continue;
+                AttributeInstance instance = entity.getAttribute(attribute);
+                if (instance == null) continue;
+                UUID id = AttributeBindings.modifierId(attribute, null);
+                for (AttributeModifier modifier : new ArrayList<>(instance.getModifiers()))
+                    if (AttributeBindings.owns(modifier, id)) instance.removeModifier(modifier);
+            }
+        }
+        Set<Attribute> next = new HashSet<>();
+        if (!AttributeBindings.targets().isEmpty()) {
+            for (var binding : AttributeBindings.minecraftAttributes().entrySet()) {
+                NBTAttribute nbt = AttributeBindings.legacy(binding.getValue());
+                if (nbt != null && Arrays.asList(ATTRIBUTE_BONUS_NBT).contains(nbt)) continue;
+                String divinityTarget = nbt == null ? "" : "divinity:" + nbt.name().toLowerCase(Locale.ROOT);
+                if (!AttributeBindings.has(binding.getKey()) && !AttributeBindings.has(divinityTarget)) continue;
+                if (entity.getAttribute(binding.getValue()) == null) continue;
+                List<BiFunction<Boolean, Double, Double>> bonuses = new ArrayList<>();
+                for (CustomStat source : AttributeBindings.sources(binding.getKey()))
+                    bonuses.addAll(this.getBonuses(source));
+                for (CustomStat source : AttributeBindings.sources(divinityTarget))
+                    bonuses.addAll(this.getBonuses(source));
+                double base = EntityUT.getAttributeBase(entity, binding.getValue());
+                double value = BonusCalculator.SIMPLE_BONUS.apply(base, bonuses);
+                applyBonusAttribute(binding.getValue(), nbt, value);
+                next.add(binding.getValue());
+            }
+        }
+        for (Attribute previous : boundBonusAttributes)
+            if (!next.contains(previous)) applyBonusAttribute(previous, AttributeBindings.legacy(previous), 0);
+        boundBonusAttributes.clear();
+        boundBonusAttributes.addAll(next);
     }
 
     private void applyBonusAttribute(@NotNull NBTAttribute att, double value) {
-        AttributeInstance attInst = this.entity.getAttribute(att.getAttribute());
-        if (attInst == null) return;
+        if (att.getAttribute() != null) applyBonusAttribute(att.getAttribute(), att, value);
+    }
+
+    private void applyBonusAttribute(Attribute attribute, @Nullable NBTAttribute att, double value) {
+        AttributeInstance attInst = this.entity.getAttribute(attribute);
+        if (attInst == null || !Double.isFinite(value)) return;
 
         if (att == NBTAttribute.MOVEMENT_SPEED) {
             value = 0.1 * (1D + value / 100D) - 0.1;
@@ -706,8 +766,11 @@ public class EntityStats {
             }
 
             String attKey    = VersionManager.getCompat().getAttributeKey(attMod);
-            String targetKey = VersionManager.getCompat().getAttributeKey(att);
-            if (Compat.ATTRIBUTE_BONUS_UUID.equals(uuid) || targetKey.equals(attKey)) {
+            String targetKey = att == null ? "" : VersionManager.getCompat().getAttributeKey(att);
+            boolean bindingOnly = att == null || !Arrays.asList(ATTRIBUTE_BONUS_NBT).contains(att);
+            boolean owned = bindingOnly ? AttributeBindings.owns(attMod, AttributeBindings.modifierId(attribute, null))
+                    : Compat.ATTRIBUTE_BONUS_UUID.equals(uuid) || targetKey.equals(attKey);
+            if (owned) {
                 if (attMod.getAmount() == value) {
                     return;
                 }
@@ -718,7 +781,10 @@ public class EntityStats {
 
         if (value == 0D) return;
 
-        AttributeModifier am = VersionManager.getCompat().createAttributeModifier(att, value, Operation.ADD_NUMBER);
+        AttributeModifier am = att == null || !Arrays.asList(ATTRIBUTE_BONUS_NBT).contains(att)
+                ? new AttributeModifier(AttributeBindings.modifierId(attribute, null), "divinity:custom-binding",
+                        value, Operation.ADD_NUMBER)
+                : VersionManager.getCompat().createAttributeModifier(att, value, Operation.ADD_NUMBER);
         attInst.addModifier(am);
     }
 
@@ -965,10 +1031,19 @@ public class EntityStats {
 
         for (ItemStack item : equip) {
             if (item == null || item.getType().isAir()) continue;
-            bonuses.addAll(stat.get(item, player));
+            if (type == TypedStat.Type.ARMOR_TOUGHNESS && !EngineCfg.VANILLA_ONLY_ITEM_STATS
+                    && AttributeBindings.has(AttributeBindings.target(stat))
+                    && AttributeBindings.marked(item) && ItemStats.hasOwnedToughnessModifier(item)) {
+                // The bound contribution is already in the effective Bukkit toughness read below.
+                bonuses.addAll(stat.getWithoutBindings(item, player));
+            } else {
+                bonuses.addAll(stat.get(item, player));
+            }
         }
 
-        bonuses.addAll(this.getBonuses(stat, arrow, arrowLevel));
+        bonuses.addAll(this.getBonuses(stat, arrow, arrowLevel,
+                type != TypedStat.Type.ARMOR_TOUGHNESS
+                        || !boundBonusAttributes.contains(NBTAttribute.ARMOR_TOUGHNESS.getAttribute())));
 
         if (type == TypedStat.Type.ARMOR_TOUGHNESS) {
             AttributeInstance attribute =

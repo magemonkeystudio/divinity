@@ -17,6 +17,7 @@ import studio.magemonkey.divinity.stats.items.ItemStats;
 import studio.magemonkey.divinity.stats.items.api.ItemLoreStat;
 import studio.magemonkey.divinity.stats.items.attributes.SocketAttribute;
 import studio.magemonkey.divinity.stats.items.attributes.api.SimpleStat;
+import studio.magemonkey.divinity.stats.items.attributes.api.CustomStat;
 import studio.magemonkey.divinity.stats.items.attributes.api.TypedStat;
 import studio.magemonkey.divinity.stats.items.attributes.stats.DurabilityStat;
 import studio.magemonkey.divinity.utils.LoreUT;
@@ -231,31 +232,40 @@ public class TypedStatGenerator extends AbstractAttributeGenerator {
                 // (values[2]) * vScale * (1D + vMod[1] / 100D);
 
 
-                double vFin = values.isRound()
-                        ? rollInteger(vMin, vMax)
-                        : NumberUT.round(Rnd.getDouble(vMin, vMax));
+                CustomStat custom = stat instanceof CustomStat ? (CustomStat) stat : null;
+                if (custom != null && custom.generatesRange()) {
+                    double[] range = rollRange(vMin, vMax, values);
+                    if (range[0] != 0 || range[1] != 0)
+                        custom.add(item, new StatBonus(range, false, null), -1);
+                } else {
+                    double vFin = (values.isRound() || custom != null
+                            && custom.getAttribute().startsWith("fabled:"))
+                            ? rollInteger(vMin, vMax)
+                            : NumberUT.round(Rnd.getDouble(vMin, vMax));
 
-                if (vFin != 0) {
-                    if (stat instanceof SimpleStat) {
-                        SimpleStat rStat = (SimpleStat) stat;
-                        rStat.add(item, new StatBonus(new double[]{vFin}, false, null), -1);
+                    if (vFin != 0) {
+                        if (stat instanceof SimpleStat) {
+                            SimpleStat rStat = (SimpleStat) stat;
+                            rStat.add(item, new StatBonus(new double[]{vFin}, false, null), -1);
 
-                        // Add depending stats.
-                        SimpleStat.Type depend = rStat.getDependStat();
-                        if (depend != null && rStat.isMainItem(item)) {
-                            @SuppressWarnings("unchecked")
-                            TypedStat dStat = ItemStats.getStat(depend);
-                            if (dStat != null && !dStat.isApplied(item) && !guaranteed.contains(dStat)) {
-                                // Make depend stat to be 100% rolled, without using up a roll.
-                                mapChance.put(dStat, 100D);
-                                guaranteed.add(dStat);
-                                count--;
+                            // Add depending stats.
+                            SimpleStat.Type depend = rStat.getDependStat();
+                            if (depend != null && rStat.isMainItem(item)) {
+                                @SuppressWarnings("unchecked")
+                                TypedStat dStat = ItemStats.getStat(depend);
+                                if (dStat != null && !dStat.isApplied(item) && !guaranteed.contains(dStat)) {
+                                    // Make depend stat to be 100% rolled, without using up a roll.
+                                    mapChance.put(dStat, 100D);
+                                    guaranteed.add(dStat);
+                                    count--;
+                                }
                             }
+                        } else if (stat instanceof DurabilityStat) {
+                            DurabilityStat rStat = (DurabilityStat) stat;
+                            rStat.add(item, new double[]{vFin, vFin}, -1);
                         }
-                    } else if (stat instanceof DurabilityStat) {
-                        DurabilityStat rStat = (DurabilityStat) stat;
-                        rStat.add(item, new double[]{vFin, vFin}, -1);
                     }
+
                 }
 
                 for (StatBonus statBonus : generatorItem.getClassBonuses((ItemLoreStat<?>) stat)) {

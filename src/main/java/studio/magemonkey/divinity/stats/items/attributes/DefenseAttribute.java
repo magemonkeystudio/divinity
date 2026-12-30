@@ -23,6 +23,7 @@ import studio.magemonkey.divinity.stats.bonus.BonusCalculator;
 import studio.magemonkey.divinity.stats.bonus.BonusMap;
 import studio.magemonkey.divinity.stats.bonus.StatBonus;
 import studio.magemonkey.divinity.stats.items.ItemStats;
+import studio.magemonkey.divinity.stats.items.AttributeBindings;
 import studio.magemonkey.divinity.stats.items.ItemTags;
 import studio.magemonkey.divinity.stats.items.api.DuplicableItemLoreStat;
 import studio.magemonkey.divinity.stats.items.api.DynamicStat;
@@ -117,6 +118,11 @@ public class DefenseAttribute extends DuplicableItemLoreStat<StatBonus> implemen
             }
         }
 
+        for (var bound : AttributeBindings.itemBonuses(AttributeBindings.target(this), item, player, 1)) {
+            base = bound.apply(false, base);
+            percent = bound.apply(true, percent);
+        }
+
         // Add default item armor value for default defense type, if no custom defense applied
         if (base == 0 && this.isDefault() && ItemStats.getDefenses().stream()
                 .filter(defenseAttribute -> !defenseAttribute.isDefault())
@@ -154,6 +160,7 @@ public class DefenseAttribute extends DuplicableItemLoreStat<StatBonus> implemen
             }
         }
 
+        bonuses.addAll(AttributeBindings.itemBonuses(AttributeBindings.target(this), item, player, 2));
         return bonuses;
     }
 

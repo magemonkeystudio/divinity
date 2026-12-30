@@ -13,6 +13,11 @@ import studio.magemonkey.codex.util.actions.ActionManipulator;
 import studio.magemonkey.codex.util.constants.JStrings;
 import studio.magemonkey.divinity.Divinity;
 import studio.magemonkey.divinity.stats.items.ItemStats;
+import studio.magemonkey.divinity.stats.items.AttributeBindings;
+import studio.magemonkey.divinity.stats.items.attributes.api.CustomStat;
+import studio.magemonkey.divinity.manager.EntityManager;
+import studio.magemonkey.divinity.stats.EntityStats;
+import org.bukkit.Bukkit;
 import studio.magemonkey.divinity.stats.items.api.DuplicableItemLoreStat;
 import studio.magemonkey.divinity.stats.items.attributes.*;
 import studio.magemonkey.divinity.stats.items.attributes.api.SimpleStat;
@@ -278,6 +283,7 @@ public class Config extends IConfigTemplate {
             for (String key : y.getKeys(false)) {
                 if (!key.equals("group-name")) {
                     if (y.isConfigurationSection(key)) {
+                        y.addMissing(key + ".attribute", "");
                         y.addMissing(key + ".sign.positive", "default");
                         y.addMissing(key + ".sign.negative", "default");
                     }
@@ -295,11 +301,17 @@ public class Config extends IConfigTemplate {
             return;
         }
         if (!id.matches("[a-z0-9_]+") || ItemStats.getCustomStat(id) != null || !y.getBoolean(key+".enabled", true)) return;
-        ItemStats.registerCustom(group, new studio.magemonkey.divinity.stats.items.attributes.api.CustomStat(id,
+        CustomStat stat = new CustomStat(id,
                 y.getString(key+".name", key), y.getString(key+".format", "&f%name% %value%"),
                 y.getDouble(key+".capacity", -1), y.getBoolean(key+".percent", false), y.getBoolean(key+".can-be-negative", true),
                 StringUT.color(y.getString(key+".sign.positive", "default")),
-                StringUT.color(y.getString(key+".sign.negative", "default"))));
+                StringUT.color(y.getString(key+".sign.negative", "default")));
+        try {
+            stat.setAttribute(AttributeBindings.normalize(y.getString(key + ".attribute", "")));
+        } catch (IllegalArgumentException e) {
+            plugin.warn("Invalid attribute binding for " + id + ": " + e.getMessage());
+        }
+        ItemStats.registerCustom(group, stat);
     }
 
     public void createCustomGroup(String group) {
@@ -348,10 +360,42 @@ public class Config extends IConfigTemplate {
         cfg.set(key + ".capacity", -1);
         cfg.set(key + ".percent", false);
         cfg.set(key + ".can-be-negative", true);
+        cfg.set(key + ".attribute", "");
         cfg.set(key + ".sign.positive", "default");
         cfg.set(key + ".sign.negative", "default");
         cfg.save();
         registerCustomStat(group, key, cfg);
+    }
+
+    /** Binding belongs to the global custom stat definition, not to an individual generator. */
+    public void setCustomAttribute(String id, String attribute) {
+        if (!(ItemStats.getCustomStat(id) instanceof CustomStat)) throw new IllegalArgumentException(id);
+        CustomStat stat = (CustomStat) ItemStats.getCustomStat(id);
+        String target = AttributeBindings.normalize(attribute);
+        for (Map.Entry<String, List<TypedStat>> group : ItemStats.getCustomGroups().entrySet()) {
+            if (!group.getValue().contains(stat)) continue;
+            java.io.File[] files = new java.io.File(plugin.getDataFolder(), "item_stats_custom")
+                    .listFiles((dir, name) -> name.equalsIgnoreCase(group.getKey() + ".yml"));
+            if (files == null || files.length != 1) throw new IllegalArgumentException(id);
+            try {
+                JYML y = new JYML(files[0]);
+                y.load(files[0]);
+                for (String key : y.getKeys(false)) {
+                    if (!("custom_" + key).equalsIgnoreCase(id)) continue;
+                    y.set(key + ".attribute", target);
+                    y.save();
+                    AttributeBindings.change(stat, target);
+                    for (var player : Bukkit.getOnlinePlayers()) {
+                        EntityManager.refreshBoundEquipment(player);
+                        EntityStats.get(player).updateAll();
+                    }
+                    return;
+                }
+            } catch (Exception e) {
+                throw new IllegalArgumentException("Could not update " + id, e);
+            }
+        }
+        throw new IllegalArgumentException("Unknown custom stat: " + id);
     }
 
     private void setupHand() {

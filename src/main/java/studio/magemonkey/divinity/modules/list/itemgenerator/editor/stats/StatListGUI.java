@@ -12,6 +12,8 @@ import studio.magemonkey.divinity.hooks.external.FabledHook;
 import studio.magemonkey.divinity.modules.list.itemgenerator.editor.AbstractEditorGUI;
 import studio.magemonkey.divinity.modules.list.itemgenerator.editor.EditorGUI;
 import studio.magemonkey.divinity.stats.items.ItemStats;
+import studio.magemonkey.divinity.stats.items.attributes.api.CustomStat;
+import studio.magemonkey.divinity.stats.items.attributes.api.TypedStat;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -71,17 +73,24 @@ public class StatListGUI extends AbstractEditorGUI {
                     ? ""
                     : "&bRound: &a" + cfg.getBoolean(path + "round", false);
 
-            createItem(itemStack,
-                    "&e" + entry,
+            List<String> lore = new ArrayList<>(List.of(
                     "&bCurrent:",
                     "&bChance: &a" + cfg.getDouble(path + "chance"),
                     "&bScale by level: &a" + cfg.getDouble(path + "scale-by-level"),
                     "&bMinimum value: &a" + cfg.getDouble(path + "min"),
                     "&bMaximum value: &a" + cfg.getDouble(path + "max"),
                     "&bFlat range: &a" + cfg.getBoolean(path + "flat-range"),
-                    roundDisplay,
-                    "",
-                    "&eModify");
+                    roundDisplay));
+            if (rootPath.startsWith("generator.custom-stats.")) {
+                TypedStat stat = ItemStats.getCustomStat(entry);
+                if (stat instanceof CustomStat) {
+                    String attribute = ((CustomStat) stat).getAttribute();
+                    lore.add("&bAttribute: &a" + (attribute.isEmpty() ? "None" : attribute));
+                }
+            }
+            lore.add("");
+            lore.add("&eModify");
+            createItem(itemStack, "&e" + entry, lore);
             setSlot(i, new Slot(itemStack) {
                 @Override
                 public void onLeftClick() {

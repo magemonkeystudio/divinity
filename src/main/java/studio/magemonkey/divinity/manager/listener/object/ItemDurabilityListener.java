@@ -125,7 +125,7 @@ public class ItemDurabilityListener extends IListener<Divinity> {
 
         if (!ItemStats.hasStat(item, null, TypedStat.Type.DURABILITY)) return;
 
-        double[] durability = duraStat.getRaw(item);
+        double[] durability = duraStat.getEffective(item);
         if (durability == null || duraStat.isUnbreakable(item)) return;
 
         double current    = durability[0];
@@ -147,7 +147,7 @@ public class ItemDurabilityListener extends IListener<Divinity> {
 
         newValue = Math.round(newValue * 100.0) / 100.0;
 
-        duraStat.add(item, new double[]{newValue, max}, -1);
+        duraStat.setCurrent(item, newValue);
         duraStat.syncVanillaBar(item, newValue, max);
 
         e.setCancelled(true);
@@ -156,7 +156,7 @@ public class ItemDurabilityListener extends IListener<Divinity> {
         if (damageable != null) {
             int vanillaDamage = damageable.getDamage();
             if (vanillaDamage == 0) {
-                duraStat.add(item, new double[]{max, max}, -1);
+                duraStat.setCurrent(item, max);
                 duraStat.syncVanillaBar(item, max, max);
                 e.setCancelled(true);
             }

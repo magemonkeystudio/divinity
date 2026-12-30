@@ -26,6 +26,7 @@ import studio.magemonkey.divinity.stats.bonus.BonusCalculator;
 import studio.magemonkey.divinity.stats.bonus.BonusMap;
 import studio.magemonkey.divinity.stats.bonus.StatBonus;
 import studio.magemonkey.divinity.stats.items.ItemStats;
+import studio.magemonkey.divinity.stats.items.AttributeBindings;
 import studio.magemonkey.divinity.stats.items.ItemTags;
 import studio.magemonkey.divinity.stats.items.api.DuplicableItemLoreStat;
 import studio.magemonkey.divinity.stats.items.api.DynamicStat;
@@ -196,6 +197,13 @@ public class DamageAttribute extends DuplicableItemLoreStat<StatBonus> implement
             }
         }
 
+        // Collect the bound sources in the same base/percent stages before the existing damage fallback.
+        for (var bound : AttributeBindings.rangeBonuses(AttributeBindings.target(this), item, player, 1)) {
+            double[] add = bound.apply(false, new double[]{0, 0});
+            base[0] += add[0];
+            base[1] += add[1];
+            percent = bound.apply(true, new double[]{percent})[0];
+        }
         base[0] = Math.max(0, base[0]);
         base[1] = Math.max(base[0], base[1]);
 
@@ -251,6 +259,7 @@ public class DamageAttribute extends DuplicableItemLoreStat<StatBonus> implement
             }
         }
 
+        bonuses.addAll(AttributeBindings.rangeBonuses(AttributeBindings.target(this), item, player, 2));
         return bonuses;
     }
 

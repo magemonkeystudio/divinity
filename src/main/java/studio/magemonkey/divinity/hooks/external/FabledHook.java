@@ -24,8 +24,11 @@ import studio.magemonkey.divinity.hooks.HookClass;
 import studio.magemonkey.divinity.hooks.HookLevel;
 import studio.magemonkey.divinity.modules.list.itemgenerator.generators.AbilityGenerator;
 import studio.magemonkey.divinity.stats.bonus.BonusMap;
+import studio.magemonkey.divinity.stats.bonus.BonusCalculator;
+import studio.magemonkey.divinity.stats.items.attributes.api.CustomStat;
 import studio.magemonkey.divinity.stats.EntityStats;
 import studio.magemonkey.divinity.stats.items.ItemStats;
+import studio.magemonkey.divinity.stats.items.AttributeBindings;
 import studio.magemonkey.divinity.stats.items.attributes.FabledAttribute;
 import studio.magemonkey.divinity.stats.items.attributes.api.TypedStat;
 import studio.magemonkey.divinity.stats.items.attributes.stats.DurabilityStat;
@@ -63,15 +66,43 @@ public class FabledHook extends NHook<Divinity> implements HookLevel, HookClass 
 
     public void updateSetAttributes(Player player,
                                     Map<ItemLoreStat<?>, List<BiFunction<Boolean, Double, Double>>> bonuses) {
+        updateSetAttributes(player, bonuses, Collections.emptyList());
+    }
+
+    public void updateSetAttributes(Player player,
+                                    Map<ItemLoreStat<?>, List<BiFunction<Boolean, Double, Double>>> bonuses,
+                                    Collection<ItemStack> equipment) {
         if (!Fabled.isLoaded() || Hooks.isNPC(player)) return;
         PlayerData data = Fabled.getData(player);
         if (data == null) return;
 
+        Map<String, List<BiFunction<Boolean, Double, Double>>> combined = new LinkedHashMap<>();
+        for (var entry : bonuses.entrySet()) {
+            if (entry.getKey() instanceof FabledAttribute)
+                combined.computeIfAbsent(entry.getKey().getId(), k -> new ArrayList<>()).addAll(entry.getValue());
+        }
+        for (String id : Fabled.getAttributesManager().getAttributes().keySet()) {
+            String target = "fabled:" + id.toLowerCase(Locale.ROOT);
+            if (!AttributeBindings.has(target)) continue;
+            String key = id.toLowerCase(Locale.ROOT);
+            List<BiFunction<Boolean, Double, Double>> functions =
+                    combined.computeIfAbsent(key, k -> new ArrayList<>());
+            for (CustomStat source : AttributeBindings.sources(target))
+                functions.addAll(bonuses.getOrDefault(source, Collections.emptyList()));
+            List<BiFunction<Boolean, Double, Double>> gear = new ArrayList<>();
+            for (ItemStack item : equipment) {
+                if (item != null && !item.getType().isAir())
+                    gear.addAll(AttributeBindings.itemBonuses(target, item, player));
+            }
+            double amount = BonusCalculator.SIMPLE_FULL.apply(0D, gear);
+            if (amount != 0D && Double.isFinite(amount))
+                functions.add((percent, input) -> percent ? input : input + amount);
+        }
+
         Set<String> active = new HashSet<>();
         boolean changed = false;
-        for (Map.Entry<ItemLoreStat<?>, List<BiFunction<Boolean, Double, Double>>> entry : bonuses.entrySet()) {
-            if (!(entry.getKey() instanceof FabledAttribute)) continue;
-            String id = entry.getKey().getId();
+        for (Map.Entry<String, List<BiFunction<Boolean, Double, Double>>> entry : combined.entrySet()) {
+            String id = entry.getKey();
             active.add(id);
             List<PlayerAttributeModifier> remaining = new ArrayList<>();
             for (PlayerAttributeModifier modifier : data.getAttributeModifiers(id)) {
@@ -228,7 +259,8 @@ public class FabledHook extends NHook<Divinity> implements HookLevel, HookClass 
                 if (!updated.equals(item)) inventory.setItem(slot, updated);
                 found = true;
             }
-            if (found) EntityStats.get(player).updateAll();
+            studio.magemonkey.divinity.manager.EntityManager.refreshBoundEquipment(player);
+            if (found || !AttributeBindings.targets().isEmpty()) EntityStats.get(player).updateAll();
         });
     }
 

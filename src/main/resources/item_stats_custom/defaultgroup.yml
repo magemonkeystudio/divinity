@@ -6,6 +6,10 @@ health:
   format: '&f%name% %value%'
   capacity: -1
   percent: false
+  # Empty: no real attribute. Examples: minecraft:max_health, divinity:damage:fire, fabled:strength.
+  # Known limitation: changing a Divinity damage binding to a non-damage attribute
+  # on items with stored damage ranges is not supported. No range-to-single-value conversion.
+  attribute: ''
   can-be-negative: true
   sign:
     positive: 'default'
