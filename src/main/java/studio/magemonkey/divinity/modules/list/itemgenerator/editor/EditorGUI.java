@@ -603,6 +603,19 @@ public class EditorGUI extends AbstractEditorGUI {
             public void onLeftClick() {
                 saveAndReopen();
             }
+
+            @Override
+            public void onRightClick() {
+                ItemStack preview = EditorGUI.this.getInventory().getItem(40);
+                if (!ItemUT.isAir(preview)) {
+                    ItemUT.addItem(player, preview.clone());
+                }
+            }
+
+            @Override
+            public void onShiftRightClick() {
+                onLeftClick();
+            }
         });
     }
 
